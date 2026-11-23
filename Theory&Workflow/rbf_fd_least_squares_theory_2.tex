@@ -37,6 +37,9 @@
 \newcommand{\bp}{\mathbf{p}}
 \newcommand{\R}{\mathbb{R}}
 
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+
 \newtheorem{theorem}{Theorem}
 \newtheorem{proposition}{Proposition}
 
@@ -112,11 +115,15 @@ Then by Riesz Representation, there exists a $r_{z} \in H^{s}(\Omega)$ such that
 
 \section{Functional Analysis Aspect}
 
-We examine the structural framework that governs the RBF-FD method. Let $W^{s,p}(\Omega)$ be the native space whose vectors are point-wise bounded. We later assume that $W^{s,p}(\Omega)$ is a Hilbert space (this holds, for instance, when $W^{s,p}(\Omega)$ is the native space of a symmetric positive definite kernel). Let $L:W^{s,p}(\Omega) \rightarrow W^{s-k,p}(\Omega)$ be a bounded linear operator. For $n \in \mathbb{N}$, let $\theta_1, \dots, \theta_n \in \mathcal{L}\bigl(W^{s,p}(\Omega), W^{s-k,p}(\Omega)\bigr)$ be bounded linear maps. Define $L_w:W^{s,p}(\Omega) \rightarrow W^{s-k,p}(\Omega)$ by
-\begin{equation}
+We examine the structural framework that governs the RBF-FD method. Let $W^{s,p}(\Omega)$ be the native space whose vectors are point-wise bounded. We later assume that $W^{s,p}(\Omega)$ is a Hilbert space (this holds, for instance, when $W^{s,p}(\Omega)$ is the native space of a symmetric positive definite kernel). Let $L:W^{s,p}(\Omega) \rightarrow W^{s-k,p}(\Omega)$ be a bounded linear operator. For $n \in \mathbb{N}$, let $\theta_1, \dots, \theta_n \in \mathcal{L}\bigl(W^{s,p}(\Omega), W^{s-k,p}(\Omega)\bigr)$ be bounded linear maps. Define 
+
+\begin{definition}[Discrete Differential Operator]
+Let $L_w:W^{s,p}(\Omega) \rightarrow W^{s-k,p}(\Omega)$ be represented as follows
+\[
 	L_w u := \sum_{i=1}^n \theta_i(u).
-\end{equation}
-This operator is linear and bounded, since
+\]
+\end{definition}
+\noindent This operator is linear and bounded, since
 \begin{equation*}
 	\| L_w u \|_{W^{s-k,p}(\Omega)} \le \| \bm{w} \|_{l^2} \, \| \theta \|_{\mathcal{L}\bigl(\mathcal{N}(\Omega), W^{s-k,p}(\Omega)\bigr)} \, \| u \|_{W^{s,p}(\Omega)}.
 \end{equation*}
@@ -137,7 +144,7 @@ Set $\xi_{w,g} := l_g \circ \xi_{w}$. It is linear, and for every $u \in W^{s,p}
 	|\xi_{w,g}(u)| &\le \| \xi_{w,L}(u) \|_{W^{s-k,p}(\Omega)} \| g \|_{L{^q}(\Omega)}\\
 	&\le \| \xi_{w,L} \|_{\mathcal{L}(W^{s,p}, W^{s-k,p})} \| g \|_{L^{q}(\Omega)} \| u \|_{W^{s,p}(\Omega)}.
 \end{align*}
-Assuming $\xi_{w}$ is bounded, then $\xi_{w,g}$ is a bounded functional, $\xi_{w,g} \in W^{s,p}(\Omega)^*$. Furthermore, if $W^{s,p}(\Omega)=H^s(\Omega)$, then Riesz Representation Theorem gives a unique $r_{w,g} \in H^s(\Omega)$ such that $\xi_{w,g}(u) = \left\langle u, r_{w,g} \right\rangle_{H^s(\Omega)}$ for all $u \in H^s(\Omega)$. Moreover,
+Assuming $\xi_{w}$ is bounded, then $\xi_{w,g}$ is a bounded functional, $\xi_{w,g} \in W^{s,p}(\Omega)^*$. Furthermore, if $W^{s,p}(\Omega)=H^s(\Omega)$, then \textit{Riesz Representation Theorem} gives a unique $r_{w,g} \in H^s(\Omega)$ such that $\xi_{w,g}(u) = \left\langle u, r_{w,g} \right\rangle_{H^s(\Omega)}$ for all $u \in H^s(\Omega)$. Moreover,
 \begin{align*}
 	\| \xi_{w,g} \|_{(H^s(\Omega))^*} &= \sup_{\substack{u \in H^s(\Omega) \\ \| u \|_{H^s(\Omega)} \le 1}} |\xi_{w,g}(u)| \\
 	&= \sup_{\substack{u \in H^s(\Omega) \\ u \ne 0}} \frac{|\xi_{w,g}(u)|}{\| u \|_{H^s(\Omega)}} \\
@@ -146,7 +153,7 @@ Assuming $\xi_{w}$ is bounded, then $\xi_{w,g}$ is a bounded functional, $\xi_{w
 
 \subsection{Pointwise Evaluation}
 
-Suppose $s > k + \frac{d}{p}$. By Morrey Embedding, $W^{s-k,p}(\Omega) \hookrightarrow C^{\mu,\gamma}(\Omega) \hookrightarrow C^{0}(\Omega)$  Then we have a bounded functional $\delta_z \in \left(W^{s-k,p}(\Omega) \right)^*$:
+Suppose $s > k + \frac{d}{p}$. By \textit{Morrey Embedding}, $W^{s-k,p}(\Omega) \hookrightarrow C^{\mu,\gamma}(\Omega) \hookrightarrow C^{0}(\Omega)$  Then we have a bounded functional $\delta_z \in \left(W^{s-k,p}(\Omega) \right)^*$:
 \begin{equation}
 	\xi_{w}(u)(z) = \delta_z \left( \xi_{w} (u) \right) := \xi_{w,z} (u)
 \end{equation}
@@ -175,15 +182,15 @@ To obtain an approximation of the operator $L$ at a point $\bm{z} \in \Omega$, w
 	K(X,\bm{y}) &:= \left[K(\bm{x}_1, \bm{y}), \hdots, K(\bm{x}_n, \bm{y}) \right]^T \in \mathbb{R}^n\\
 	K(X,Y) &:= [K(\bm{x}_i, \bm{y}_j)]_{i,j} \in \mathbb{R}^{n \times n}
 \end{align*}
-Assuming $K$ is a positive definite kernel, $K(X,X)$ is an spd matrix, hence invertible and diagonalizable. By the reproducing property, $f(\bm{x})= \left \langle f, K(\cdot,\bm{x}) \right \rangle_\mathcal{F_K}$ for $f \in \mathcal{F_K}$. Then, we define $V = span\{K(\cdot,\bm{x}): \bm{x} \in \Omega\} \subseteq \mathcal{F_K}$, which is dense in $\mathcal{F_K}$ ($\overline{V}^{\| \cdot \|_{\mathcal{F_K}}}=\mathcal{F_K}$). We then define the finite subspace of $V$, namely $V_h := span\{K(\cdot,\bm{x}): \bm{x} \in X\}$. For functions in $V_h$,
+Assuming $K$ is a positive definite kernel, $K(X,X)$ is an spd matrix, hence invertible and diagonalizable. By the reproducing property, $f(\bm{x})= \left \langle f, K(\cdot,\bm{x}) \right \rangle_\mathcal{F_K}$ for $f \in \mathcal{F_K}$. Then, we let $V = span\{K(\cdot,\bm{x}): \bm{x} \in \Omega\} \subseteq \mathcal{F_K}$, which is dense in $\mathcal{F_K}$ ($\overline{V}^{\| \cdot \|_{\mathcal{F_K}}}=\mathcal{F_K}$). We then define the finite subspace of $V$, namely $V_h := span\{K(\cdot,\bm{x}): \bm{x} \in X\}$. For functions in $V_h$,
 \begin{equation*}
-	\| f \|_{\mathcal{F_K}}^2 = \bm{c}^T K(X,X)\bm{c} \text{ , for } f=\sum_{i=1}^n c_i K(\cdot, \bm{x}_i)
+	\| f \|_{\mathcal{F_K}}^2 = \bm{c}^T K(X,X)\bm{c} \text{ , with } f=\sum_{i=1}^n c_i K(\cdot, \bm{x}_i)
 \end{equation*}
-We define the approximation function $\hat{u} \in V_h$ to take the form:
+Using this subspace, we let $\hat{u} \in V_h$ be the approximation to \eqref{eq:PDE}, taking the form:
 \begin{equation}
 	\hat{u}(\bm{x}) = \sum_{i=1}^n \lambda_i K(\bm{x}, \bm{x}_i) = K(\bm{x}, X) \bm{\lambda}
 \end{equation}
-that interpolates $u$ on the stencil, $\hat{u}(\bm{x}_i) = u(\bm{x}_i)$ for $i = 1, \dots, n$. This leads to the form $K(X,X) \bm{\lambda} = \bm{u}(X)$ for $\bm{u}(X) = [ u(\bm{x}_1), \dots, u(\bm{x}_n) ]^T$. We can solve for $\bm{\lambda}$ to obtain:
+which  interpolates $u$ on the stencil, $\hat{u}(\bm{x}_i) = u(\bm{x}_i)$ for $i = 1, \dots, n$. This leads to the form $K(X,X) \bm{\lambda} = \bm{u}(X)$ for $\bm{u}(X) = [ u(\bm{x}_1), \dots, u(\bm{x}_n) ]^T$. We can solve for $\bm{\lambda}$ to obtain:
 \begin{equation*}
 	\hat{u}(\bm{x}) = \sum_{i=1}^n (K(X,X)^{-1} \bm{u}(X))_i \, K(\bm{x},\bm{x}_i) = K(\bm{x},X) K(X,X)^{-1} \bm{u}(X).
 \end{equation*}
@@ -208,7 +215,7 @@ We begin the construction of the error estimate for the local weights of the RBF
 	\bm{w}^T_z \bm{u}(X) &= \left\langle u, \bm{w}^T_z K(X,\cdot) \right\rangle_{\mathcal{F_K}} = L_w u(\bm{z})\\
 	\xi_{w,z}(u) :&= Lu(z) - L_w u(\bm{z})
 \end{align*}
-We note that $L$ is hence, a functional over $\mathcal{F_K}$. By Riesz Representation: $\xi_{w,z}(u) = \left \langle u, r_{w,z} \right \rangle$, where
+We note that $\delta_x \circ L$ is hence, a functional over $\mathcal{F_K}$. By \textit{Riesz Representation}: $\xi_{w,z}(u) = \left \langle u, r_{w,z} \right \rangle$, where
 \begin{align*}
 	\xi_{w,z}(u) &= (\xi_{w}u)(\bm{z})\\
 	&= \xi_w \left \langle u, K(\cdot, \bm{z}) \right \rangle\\
@@ -218,7 +225,7 @@ Thus, the Riesz representer for the error estimate takes the form:
 \begin{equation}
 	r_{w,z} = \xi_w K(\cdot, \bm{z}) = L_z K(\cdot, \bm{z}) - L_w K(\cdot, \bm{z})
 \end{equation}
-Hence, $\| \xi_{w,z} \|_\mathcal{F_K^*} = ||r_{w,z}||_\mathcal{F_K}$. By \cite{Davydov2025}, the functional is continuous on $\mathcal{F_K}$ if $L_zK$ exists and both, polynomial consistency and operator exactness are guaranteed. Finally, we define the power function:
+We also note that $\| \xi_{w,z} \|_\mathcal{F_K^*} = ||r_{w,z}||_\mathcal{F_K}$ by construction. By \cite{Davydov2025}, the functional is continuous on $\mathcal{F_K}$ if $L_zK$ exists and both, polynomial consistency and operator exactness are guaranteed. Finally, we define the power function:
 \begin{equation}
 \mathcal{P}_{K}^2(z) = \min_{\bm{w} \in \mathbb{R}^n} \left \{||r_{w,z}||_\mathcal{F_K}^2 \right \}
 \end{equation}
@@ -260,7 +267,6 @@ Furthermore, by using the provide solution for the problem, we can substitute Eq
 \subsection{Polynomial Augmentation}
 
 For conditionally positive definite kernels, we augment them through the form:
-
 \begin{align}
 	&\hat{u}(\bf{x}) = \sum_{j=1}^n \lambda_i K(\bm{x}, \bm{x}_i) + \sum_{j=1}^l \beta_j p_l(\bf{x}) \\	
 	&\sum_{i=1}^n \lambda_i p_j(\bm{x_i}) = 0 \text{, } \forall i=1,\hdots,n
@@ -371,7 +377,10 @@ We then define the power function for cpd kernels as follows:
 \begin{equation}
 \mathcal{P}_{K_c}^2(z) = \min_{\substack{\bm{w} \in \mathbb{R}^n \\ \xi_{w,z} \left(\Pi_{q-1}^d \right) = 0}} \left \{||r_{w,z}||_{\mathcal{F_K}_c}^2 \right \}
 \end{equation}
-According to \cite{Davydov2025}, we have the following proposition:
+
+\pagebreak
+
+\noindent According to \cite{Davydov2025}, we have the following proposition:
 \begin{proposition}
 (Davydov, 2025)Let D be a differential operator of order $k$, and $K$ a cpd kernel of order $q$ on $\Omega \subseteq \mathbb{R}^d$ and $\bm{X}=\{ x_1, \dots, x_n\}$, assume that
 \begin{enumerate}
@@ -416,11 +425,19 @@ We finally have the following by \cite{Davydov2025}:
 \begin{theorem}
 (Davydov, 2025) Let L be a differential operator of order $k$ and $K$ a cpd kernel of order $s$ on $\Omega$. Given $\bm{z}\in \Omega$ and $\bm{X}=\{ \bm{x}_1, \dots, \bm{x}_n \}$, with $S_{\bm{z},\bm{X}} \subset \Omega$. Assume that \ref{eq:weight_solve} is consistent and, for some $r \ge k$ and $\gamma \in (0,1]$, the kernel $K$ possesses continuous partial derivatives $\partial^{\alpha, \beta}K(\bm{x},\bm{y})$ for all $|\alpha|,|\beta| \le r$ and all $\bm{x},\bm{y} \in S_{\bm{z},\bm{X}}$, and $|K|_{\bm{z},\bm{X},r+\gamma} < \infty$. Define $q=\max\{ s, r+1 \}$. Then for $u \in \mathcal{F_K}$ the kernel-based numerical differentiation satisfies the error bound:
 \begin{equation}
-\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le \rho_{q, L}(\bm{z}, \bm{X}, r+\gamma) |K|_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_K}}
+\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le \rho_{q, L}(\bm{z}, \bm{X}, r+\gamma) |K|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_K}}
 \end{equation}
 \end{theorem}
 
 \pagebreak
+
+\section{Relevant prior work}
+
+RBFFD methods are prune to instabilities at the local level and propagating to the global setting. For example, taking the gaussian kernel with small lengths scales $\epsilon$ causes ill-conditioning of the kernel interpolation matrix as the gaussian is relatively flat over the stencil. On the other hand, increasing the length scale $\epsilon$ localizes the interpolant, loosing its ability to capture smooth global behavior. Several methods have been studied to address these results.
+
+\subsection{RBF-FD-LS}
+
+One method that has been developed over the years is denoted as the \textit{RBF-FD-LS}, where Least Squares is incorporated in the global setting. 
 
 \section{Local Least Square for RBF-FD Weights}
 
@@ -652,17 +669,19 @@ Agmon, S., Douglis, A. and Nirenberg, L. (1959). \textit{Estimates near the boun
 Petras, A., Ling, L., Piret, C. and Ruuth, S. J. (2018).
 \textit{A least-squares implicit RBF-FD closest point method and applications to PDEs on moving surfaces}.
 Journal of Computational Physics, 363: 94--114. \\
-\url{https://doi.org/10.1016/j.jcp.2018.02.023}
+\url{https://www.sciencedirect.com/science/article/pii/S0021999119300129}
 
 \bibitem{BeatsonDavydovLevesley2009}
 Beatson, R., Davydov, O. and Levesley, J. (2009).
 \textit{Error bounds for anisotropic RBF interpolation}.
-Journal of Approximation Theory, 162(1): 1--20.
+Journal of Approximation Theory, 162(1): 1--20. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0021904509001361}
 
 \bibitem{Davydov2025}
 Davydov, O. (2025).
 \textit{Error bounds for numerical differentiation using kernels of finite smoothness}.
-November 15, 2025.
+November 15, 2025. \\
+\url{https://arxiv.org/abs/2511.12776}
 
 \bibitem{Davydov2020}
 Davydov, O. (2020).
@@ -690,7 +709,8 @@ O. Davydov and R. Schaback. \textit{Minimal numerical differentiation formulas}.
 
 \bibitem{Oanh2016}
 D. T. Oanh, O. Davydov, and H. X. Phu. Adaptive RBF-FD method for elliptic
-problems with point singularities in 2D. Preprint, 2016.
+problems with point singularities in 2D. Preprint, 2016. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0096300317304186}
 
 \bibitem{Schaback2016}
 R. Schaback. Error analysis of nodal meshless methods. Preprint, 2016.
@@ -708,6 +728,18 @@ H. J. Stetter. Analysis of Discretization Methods for Ordinary Differential Equa
 \bibitem{Shaback2003}
 Schaback, R. (2003). Reconstruction of multivariate functions from scattered data.
 University of Göttingen. \\ \url{https://num.math.uni-goettingen.de/schaback/teaching/rbfbook.pdf}
+
+\bibitem{Jones2023}
+Jones, A. M., Bosler, P. A., Kuberry, P. A., \& Wright, G. B. (2023). Generalized moving least squares vs. radial basis function finite difference methods for approximating surface derivatives. Computers \& Mathematics with Applications, 147, 1–13. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0898122123003097}
+
+\bibitem{Tominec2021}
+Tominec, I., \& Breznik, E. (2021). An unfitted RBF-FD method in a least-squares setting for elliptic PDEs on complex geometries. Journal of Computational Physics, 436, Article 110283. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0021999121001789}
+
+\bibitem{Li2019}
+Li, S., Ling, L., \& Cheung, K. C. (2019). Discrete least-squares radial basis functions approximations. Applied Mathematics and Computation, 355, 542–552. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0096300319302000?via%3Dihub}
 
 \end{thebibliography}
 
