@@ -437,15 +437,27 @@ RBFFD methods are prune to instabilities at the local level and propagating to t
 
 \subsection{RBF-FD-LS}
 
-One method that has been developed over the years is denoted as the \textit{RBF-FD-LS}, where Least Squares is incorporated in the global setting. 
+One method that has been developed over the years is denoted as the \textit{RBF-FD-LS}, where Least Squares is incorporated in the global setting. The 
 
 \subsection{GMLS}
 
-The Generalized Moving Least Squares minimizes the error of the operator acted on a set of functions in a space.vFor our purposes 
+The Generalized Moving Least Squares minimizes the error of the operator acted on a set of functions in a trial space of polynomials. For a space $\mathbb{P}_m^d := $\{p(x): p is a polynomial of degree $\le$ m\} and dimension $Q=\begin{pmatrix} m+d \\ d \end{pmatrix}$ Then the goal is to solve 
+\begin{align*}
+	p^* &= arg\min_{p \in \mathbb{P}_m^d} \sum_{i=1}^N \left| u(\bm{x}_i) - p(\bm{x}_i)  \right|^2\\
+	&= arg\min_{\bm{c} \in \mathbb{R}^Q} \sum_{i=1}^N \left| u(\bm{x}_i) - [\bm{P}\bm{c}]_i  \right|^2
+\end{align*}
+where $\bm{P}_{ij} = p_j(x_i)$. Using the minimization scheme, we introduce the GMLS approximation:
+\begin{align*}
+	L(u) \approx L(p^*) &= \bm{w}(L) \bm{u}, \text{ with } \\
+	\sum_{j} w_j(L) p(\bm{x}_j) &= L(p), \text{ } \forall p \in \mathbb{P}_m^d
+\end{align*}
+Hence, the goal stays on minimizing the error of the approximation function through Least Squares rather than on the weights. Methods have been incorporated to mix the use of RBF-FD local stencil approximation with GMLS.
+
+\subsection{Variational Least Squares Kernel Methods}
 
 \subsection{Discrete Least Squares RBF-FD}
 
-\section{Local Least Square for RBF-FD Weights}
+\section{Operator Least Squares for RBF-FD}
 
 \subsection{Weight Constraint Setup}
 
@@ -752,13 +764,21 @@ Narcowich, F. J., Ward, J. D., \& Wendland, H. (2005). Sobolev bounds on functio
 \url{https://doi.org/10.1090/S0025-5718-04-01708-9}
 
 \bibitem{Chen2025}
-Chen, M., Ling, L., \& Yun, D. (2025). Proving the stability estimates of variational least-squares kernel-based methods. Computers and Mathematics with Applications, 180, 46–60.
+Chen, M., Ling, L., \& Yun, D. (2025). Proving the stability estimates of variational least-squares kernel-based methods. Computers and Mathematics with Applications, 180, 46–60.\\
 \url{https://www.sciencedirect.com/science/article/pii/S0898122124005534}
 
 \bibitem{Santin2020}
 Sampling based approximation of linear
-functionals in Reproducing Kernel Hilbert Spaces
+functionals in Reproducing Kernel Hilbert Spaces\\
 \url{https://arxiv.org/abs/2004.00556}
+
+\bibitem{Cheung2018}
+Cheung, K. C., Ling, L., \& Schaback, R. (2018). H²-convergence of least-squares kernel collocation methods. SIAM Journal on Numerical Analysis, 56(1), 614–633.\\
+\url{https://epubs.siam.org/doi/10.1137/16M1072863}
+
+\bibitem{Adcock2024}
+Adcock, B., Huybrechs, D., \& Piret, C. (2024). Stable and accurate least squares radial basis function approximations on bounded domains. SIAM Journal on Numerical Analysis, 62(6), 2698–2718.\\
+\url{https://arxiv.org/abs/2211.12598}
 
 \end{thebibliography}
 
