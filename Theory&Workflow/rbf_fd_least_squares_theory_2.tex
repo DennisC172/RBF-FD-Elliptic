@@ -437,25 +437,63 @@ RBFFD methods are prune to instabilities at the local level and propagating to t
 
 \subsection{RBF-FD-LS}
 
-One method that has been developed over the years is denoted as the \textit{RBF-FD-LS}, where Least Squares is incorporated in the global setting. The 
+One method that has been developed over the years is denoted as the \textit{RBF-FD-LS}, where Least Squares is incorporated in the global setting for parabolic equations. As seen in \cite{Tominec2021}, the global system is constructed by defining the following:
+\begin{align*}
+	u_h (y) &:= \sum_{i=1}^n \psi_i(y) u_h(x_i) = \bm{w}_0^T \bm{u}_h(\bm{X}) \\
+	L u_h (y) &:= \sum_{i=1}^n L\psi_i(y) u_h(x_i) = \bm{w}_L^T \bm{u}_h(\bm{X})
+\end{align*}
+We then say that $D_h (y,X) := \bm{w}_L^T$ and $E_h(y,X) := \bm{w}_0^T$. To solve the PDE problem, we sample the approximation and the PDE data on $Y = \{y_1 , \hdots, y_m \} \in \Omega$. A sparse global system is then constructed in the form:
+\begin{align*}
+	D_h (Y,X) u_h(X) = F(Y) &\rightarrow u_h(X) = D_h^\dagger (Y,X)F(Y) \\
+	u_h(Y) = E_h(Y,X) u_h(X) &\rightarrow u_h(Y) = E_h(Y,X) D_h^\dagger(Y,X) F(y)
+\end{align*}
+Locally we still need to solve the ill-conditioned system to retrieve the weights $\bm{w}_L^T$.
 
 \subsection{GMLS}
 
 The Generalized Moving Least Squares minimizes the error of the operator acted on a set of functions in a trial space of polynomials. For a space $\mathbb{P}_m^d := $\{p(x): p is a polynomial of degree $\le$ m\} and dimension $Q=\begin{pmatrix} m+d \\ d \end{pmatrix}$ Then the goal is to solve 
 \begin{align*}
-	p^* &= arg\min_{p \in \mathbb{P}_m^d} \sum_{i=1}^N \left| u(\bm{x}_i) - p(\bm{x}_i)  \right|^2\\
-	&= arg\min_{\bm{c} \in \mathbb{R}^Q} \sum_{i=1}^N \left| u(\bm{x}_i) - [\bm{P}\bm{c}]_i  \right|^2
+	p^* &= arg\min_{p \in \mathbb{P}_m^d} \sum_{i=1}^N w_i(x) \left| u(\bm{x}_i) - p(\bm{x}_i)  \right|^2\\
+	&= arg\min_{\bm{c} \in \mathbb{R}^Q} \sum_{i=1}^N w_i(x) \left| u(\bm{x}_i) - [\bm{P}\bm{c}]_i  \right|^2
 \end{align*}
 where $\bm{P}_{ij} = p_j(x_i)$. Using the minimization scheme, we introduce the GMLS approximation:
 \begin{align*}
 	L(u) \approx L(p^*) &= \bm{w}(L) \bm{u}, \text{ with } \\
 	\sum_{j} w_j(L) p(\bm{x}_j) &= L(p), \text{ } \forall p \in \mathbb{P}_m^d
 \end{align*}
-Hence, the goal stays on minimizing the error of the approximation function through Least Squares rather than on the weights. Methods have been incorporated to mix the use of RBF-FD local stencil approximation with GMLS.
+Hence, the goal stays on minimizing the error of the approximation function through Least Squares rather than on the weights. linear weights are then defined to approximate $L$ at the nodes $X$. Methods have been incorporated to mix the use of RBF-FD local stencil approximation with GMLS. We note that, according to \cite{Jones2023}, RBF-FD gives similar convergence rates to GMLS over polynomials and, overall, much lower errors. Furthermore, errors in RBF-FD have been shown to reduce with higher stencil size while the same cannot be said about GMLS.
 
 \subsection{Variational Least Squares Kernel Methods}
 
+Variational least Squares methods formulate the approximation through a least-squares minimization of a differential equations or its residual. As in \cite{Chen2025}, we define the following:
+\begin{align*}
+	u_{VLS}^h:= \frac{1}{2} \arg\inf_{v \in V_h} \left( \| Lv - f \|_{L^2(\Omega)} + h^{-3} \| v - g \|_{L^2(\partial \Omega)} \right)
+\end{align*}
+whose error estimates were made in terms of the fill distance of $X$ and by using the separation distance of $X$:
+\begin{align*}
+	h = h_X := \sup_{x \in \Omega} \min_{x_j \in X} \| x - x_j \|_{\ell^2(\mathbb{R}^d)}\\
+	q_X := \frac{1}{2} \min_{\substack{x_i, x_j \in X \\ x_i \neq x_j}} \| x_i - x_j \|_{\ell^2(\mathbb{R}^d)}
+\end{align*}
+Since $u_{VLS}^h \in V_h$, then it is a linear combination of kernels $K(\cdot, x_i)$ with coefficients $\{c_{VLS,i}\}_{i=1}^{N_x}$. Hence, the minimizer above can be simplified as a minimizer over the coefficients of $u_{VLS}^h$.  
+
 \subsection{Discrete Least Squares RBF-FD}
+
+The theoretical results obtained for this theory arise from approximating a function $u$ by a function in $V_h$ via the following minimization scheme:
+\begin{align*}
+	s_\lambda := \arg\inf_{s\in V_h} \left( \| s - u \|_{\ell^2(\Omega)} + \lambda^2 \| s \|_{\mathcal{F_K}} \right)
+\end{align*}
+The discrete least squares is solved by using centers $Y$ and stencil nodes $X$. By assuming that the Fourier Transform of K has the following bound:
+\begin{equation}
+	c_K (1+ \| \omega \|_2^2)^{-m} \le \hat{K}(\omega) \le  C_K (1+ \| \omega \|_2^2)^{-m} \label{eq:FourB}
+\end{equation}
+for some $m > d/2$, then the native space $\mathcal{F_K}$ is norm-equivalent to a Sobolev Space $W^{m}_2(\Omega)$. Then we have the following Lemma:
+\begin{proposition}
+	Let a kernel $K: \mathbb{R}^d \times \mathbb{R}^d \rightarrow \mathbb{R}$ satisfying \ref{eq:FourB} with smoothnes m > d/2 be given. Suppose $\Omega \subset \mathbb{R}^d$ is a bounded Lipschittz contnuous domain satisfying an interior ccone condition. Let X be a discrete set of trial centers with separation $q_z$, Let $Y \in Omega$ be another discrete set of collocation points with fill distance $h_X$. Then, there exists a constant depending on $\Omega, K, s$ and $\mu$ such that
+	\begin{align*}
+		\| s \|_{W^{\mu}_2(\Omega)} \left( \| s \|_{ell^2(Y)} + \lambda^2 \| s \|_{W^s_2(\Omega)} \right), \text{ for any } \lambda \ge 0
+	\end{align*}	 
+\end{proposition}
+
 
 \section{Operator Least Squares for RBF-FD}
 
@@ -751,7 +789,7 @@ University of Göttingen. \\ \url{https://num.math.uni-goettingen.de/schaback/te
 Jones, A. M., Bosler, P. A., Kuberry, P. A., \& Wright, G. B. (2023). Generalized moving least squares vs. radial basis function finite difference methods for approximating surface derivatives. Computers \& Mathematics with Applications, 147, 1–13. \\
 \url{https://www.sciencedirect.com/science/article/pii/S0898122123003097}
 
-\bibitem{Tominec2021}
+\bibitem{Tominec20211}
 Tominec, I., \& Breznik, E. (2021). An unfitted RBF-FD method in a least-squares setting for elliptic PDEs on complex geometries. Journal of Computational Physics, 436, Article 110283. \\
 \url{https://www.sciencedirect.com/science/article/pii/S0021999121001789}
 
@@ -779,6 +817,10 @@ Cheung, K. C., Ling, L., \& Schaback, R. (2018). H²-convergence of least-square
 \bibitem{Adcock2024}
 Adcock, B., Huybrechs, D., \& Piret, C. (2024). Stable and accurate least squares radial basis function approximations on bounded domains. SIAM Journal on Numerical Analysis, 62(6), 2698–2718.\\
 \url{https://arxiv.org/abs/2211.12598}
+
+\bibitem{Tominec2021}
+Tominec, I., Larsson, E., \& Heryudono, A. (2021). A least squares radial basis function finite difference method with improved stability properties. SIAM Journal on Scientific Computing, 43(2), A1441–A1471. \\
+\url{https://doi.org/10.1137/20M1320079}
 
 \end{thebibliography}
 
