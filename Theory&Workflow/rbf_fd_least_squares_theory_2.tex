@@ -42,6 +42,8 @@
 
 \newtheorem{theorem}{Theorem}
 \newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
 
 \geometry{margin=1in}
 
@@ -63,10 +65,10 @@
   keywordstyle=\color{blue!70!black}
 }
 
-\title{RBF-FD Solver: Least Squares Method for Operator Reproduction (Updated)}
+\title{RBF-FD Solver: Feature-Residual Least Squares for RBF-FD}
 \author{Dennis Corraliza}
 \date{Began: 9/2/2026}
-\date{Updated: 11/11/2026}
+\date{Updated: 12/10/2026}
 
 \begin{document}
 \maketitle
@@ -176,13 +178,21 @@ Here we set $\delta_z \circ \theta_{i} = w_{i,z} \delta_{x_i}$, with $w_{1,z}, \
 \section{RBF-FD Method}
 
 \subsection{Local Approximation setup}
-To obtain an approximation of the operator $L$ at a point $\bm{z} \in \Omega$, we approximate $u$ by a function $\hat{u}$ on a neighborhood $\Omega$ at $\bm{z}$, so that $Lu(\bm{z}) \approx L\hat{u}(\bm{z})$. Let $X = \left\{ \bm{x}_1, \dots, \bm{x}_n \right\} \subseteq \Omega$ be the set of stencil nodes around $\bm{z}$. Since we are interested in working with continuous, pointwise bounds for functions as well as for their derivatives, we can define $\mathcal{F_K} \hookrightarrow H^s$ as a \textit{Reproducing Kernel Hilbert Space (RKHS)} and equip it with its unique kernel $K$. We define the following notation for kernels representing an RKHS:
+To obtain an approximation of the operator $L$ at a point $\bm{z} \in \Omega \subset \mathbb{R}^d$, we approximate $u$ by a function $\hat{u}$ on a neighborhood $\Omega$ at $\bm{z}$, so that $Lu(\bm{z}) \approx L\hat{u}(\bm{z})$. Let $X = \left\{ \bm{x}_1, \dots, \bm{x}_n \right\} \subseteq \Omega$ be the set of stencil nodes around $\bm{z}$. Since we are interested in working with continuous, pointwise bounds for functions as well as for their derivatives, we can define $\mathcal{F_K} \hookrightarrow H^s$ as a \textit{Reproducing Kernel Hilbert Space (RKHS)} and equip it with its unique kernel $K$. We define the following notation for kernels representing an RKHS:
 \begin{align*}
 	K(\bm{y},X) &:= \left[K(\bm{y}, \bm{x}_1), \hdots, K(\bm{y}, \bm{x}_n) \right] \in \mathbb{R}^n\\
 	K(X,\bm{y}) &:= \left[K(\bm{x}_1, \bm{y}), \hdots, K(\bm{x}_n, \bm{y}) \right]^T \in \mathbb{R}^n\\
 	K(X,Y) &:= [K(\bm{x}_i, \bm{y}_j)]_{i,j} \in \mathbb{R}^{n \times n}
 \end{align*}
-Assuming $K$ is a positive definite kernel, $K(X,X)$ is an spd matrix, hence invertible and diagonalizable. By the reproducing property, $f(\bm{x})= \left \langle f, K(\cdot,\bm{x}) \right \rangle_\mathcal{F_K}$ for $f \in \mathcal{F_K}$. Then, we let $V = span\{K(\cdot,\bm{x}): \bm{x} \in \Omega\} \subseteq \mathcal{F_K}$, which is dense in $\mathcal{F_K}$ ($\overline{V}^{\| \cdot \|_{\mathcal{F_K}}}=\mathcal{F_K}$). We then define the finite subspace of $V$, namely $V_h := span\{K(\cdot,\bm{x}): \bm{x} \in X\}$. For functions in $V_h$,
+Assuming $K$ is a positive definite kernel, $K(X,X)$ is an spd matrix, hence invertible and diagonalizable. By the reproducing property, $f(\bm{x})= \left \langle f, K(\cdot,\bm{x}) \right \rangle_\mathcal{F_K}$ for $f \in \mathcal{F_K}$. Additionally, we define the \textit{Fill Distance} for the set of nodes $X$ as
+\begin{equation}
+	h = h_X := \sup_{x \in \Omega} \min_{x_j \in X} \| x - x_j \|_{\ell^2(\mathbb{R}^d)}
+\end{equation}
+while defining the \textit{Separation Distance} for $X$ in the form of
+\begin{equation}
+	q_X := \frac{1}{2} \min_{\substack{x_i, x_j \in X \\ x_i \neq x_j}} \| x_i - x_j \|_{\ell^2(\mathbb{R}^d)}
+\end{equation}
+We then define the mesh ratio $\sigma_X := h_X / q_X$. Furthermore, we let $V = span\{K(\cdot,\bm{x}): \bm{x} \in \Omega\} \subseteq \mathcal{F_K}$, which is dense in $\mathcal{F_K}$ ($\overline{V}^{\| \cdot \|_{\mathcal{F_K}}}=\mathcal{F_K}$). We then define the finite subspace of $V$, namely $V_h := span\{K(\cdot,\bm{x}): \bm{x} \in X\}$. For functions in $V_h$,
 \begin{equation*}
 	\| f \|_{\mathcal{F_K}}^2 = \bm{c}^T K(X,X)\bm{c} \text{ , with } f=\sum_{i=1}^n c_i K(\cdot, \bm{x}_i)
 \end{equation*}
@@ -225,7 +235,7 @@ Thus, the Riesz representer for the error estimate takes the form:
 \begin{equation}
 	r_{w,z} = \xi_w K(\cdot, \bm{z}) = L_z K(\cdot, \bm{z}) - L_w K(\cdot, \bm{z})
 \end{equation}
-We also note that $\| \xi_{w,z} \|_\mathcal{F_K^*} = ||r_{w,z}||_\mathcal{F_K}$ by construction. By \cite{Davydov2025}, the functional is continuous on $\mathcal{F_K}$ if $L_zK$ exists and both, polynomial consistency and operator exactness are guaranteed. Finally, we define the power function:
+We also note that $\| \xi_{w,z} \|_\mathcal{F_K^*} = ||r_{w,z}||_\mathcal{F_K}$ by construction. From \cite{Davydov2025}, the functional is continuous on $\mathcal{F_K}$ if $L_zK$ exists and both, polynomial consistency and operator exactness are guaranteed. Finally, we define the power function:
 \begin{equation}
 \mathcal{P}_{K}^2(z) = \min_{\bm{w} \in \mathbb{R}^n} \left \{||r_{w,z}||_\mathcal{F_K}^2 \right \}
 \end{equation}
@@ -250,7 +260,7 @@ Then the kernel-based numerical differentiation formula  satisfies:
 	&= \left\langle L_z K(\cdot, \bm{z}), L_z K(\cdot, \bm{z}) \right\rangle_{\mathcal{F_K}} - 2 \left\langle L_z K(\cdot, \bm{z}) , \bm{w}^T_{\bm{z}} K(X,\cdot) \right\rangle_{\mathcal{F_K}} \allowbreak{} + \left\langle \bm{w}^T_{\bm{z}} K(X,\cdot), \bm{w}^T_{\bm{z}} K(X,\cdot) \right\rangle_{\mathcal{F_K}}\\
 	&= \left. L_y L_x K(y,x) \right|_{y=z=x} - 2 \bm{w}_z^T L_z K(X,\bm{z}) + \bm{w}_z^T K(X,X)\bm{w}_z
 \end{align*}
-Minimizing for $w \in \mathbb{R}^n$ leads to Eq (\ref{eq:pd_local}). An error estimate for functions in $\mathcal{F_K}$ of the form:
+Minimizing for $w \in \mathbb{R}^n$ leads to Eq (\ref{eq:pd_local}). We not that this direction of generating the approximator for $u$ from the weight setup (rather than assuming the form of the approximator and deriving the weights) will be useful in the proposed theory. An error estimate for functions in $\mathcal{F_K}$ of the form:
 \begin{align*}
 	|\xi_{w,L,z}(f)| &\le \| \xi_{w,z} \|_\mathcal{F_K^*} ||f||_\mathcal{F_K} \\
 	\inf_{\bm{w}\in \mathbb{R}^n} |\xi_{w,z}(f)| &\le \inf_{\bm{w}\in \mathbb{R}^n} \| \xi_{w,z} \|_\mathcal{F_K^*} ||f||_\mathcal{F_K}\\	
@@ -350,11 +360,11 @@ This order provides us both, the degree of the polynomials $q-1$ and the number 
 
 \subsubsection{CPD Consistency Error Analysis and Local System Derivation}
 
-Due to the positive semidefiniteness of the cpd kernels, the polynomial augmentation plays the role of filling the nullspace the kernel does not span. We define the RKHS $\mathcal{F_K}_c = \mathcal{F_K} / \Pi_{k-1}^d$, with the equivalence relation $u ~ v \rightarrow u-v \in \Pi_{k-1}^d$. We define the semi-norm $| \cdot |_{\mathcal{F_K}}$ as:
+Due to the positive semidefiniteness of the cpd kernels, the polynomial augmentation plays the role of filling the nullspace the kernel does not span. We define the RKHS $\mathcal{F_K}_c = \mathcal{F_K} / \Pi_{q-1}^d$, with the equivalence relation $u ~ v \rightarrow u-v \in \Pi_{q-1}^d$. We define the semi-norm $| \cdot |_{\mathcal{F_K}}$ as:
 \begin{equation}
-	\left | u \right |_{\mathcal{F_K}_c} := \| [u] \|_{\mathcal{F_K} / \Pi_{k-1}^d} \text{, with } [u] \in \mathcal{F_K} / \Pi_{k-1}^d
+	\left | u \right |_{\mathcal{F_K}_c} := \| [u] \|_{\mathcal{F_K} / \Pi_{q-1}^d} \text{, with } [u] \in \mathcal{F_K} / \Pi_{q-1}^d
 \end{equation}
-Thus, $| p |_{\mathcal{F_K}_c} = 0$ for $p \in \Pi_{k-1}^d$. Similar to the pd case, we develop the error estimate:
+Thus, $| p |_{\mathcal{F_K}_c} = 0$ for $p \in \Pi_{q-1}^d$. Similar to the pd case, we develop the error estimate:
 \begin{align*}
 	\xi_{w,z}(f) &= Lf(z) - \sum_{i=1}^n w_{i,z} f(x_i)\\
 	&= L_z \left \langle f, \, K(\cdot, \bm{z}) \right \rangle_{\mathcal{F_K}_c} - \sum_{i=1}^n w_{i,z} \left \langle f, \, K(\cdot, \bm{x}_i) \right \rangle_{\mathcal{F_K}_c}\\
@@ -365,20 +375,17 @@ The main difference between the cpd and pd error estimates is the norm/semi-norm
 \begin{align*}
 	\| r_{w,z} \|_{\mathcal{F_K}_c}^2 &= \left \langle r_{w,z}, \, r_{w,z} \right \rangle_{\mathcal{F_K}_c}\\
 	\| r_{w,z} \|_{\mathcal{F_K}_c}^2 &= \left \langle L_z K(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} K(\cdot, \bm{x}_i), \, L_z K(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} K(\cdot, \bm{x}_i) \right \rangle_{\mathcal{F_K}_c}\\
-	\| r_{w,z} \|_{\mathcal{F_K}_c}^2 &= \left. L_x L_y K(\bm{x}, \bm{y}) \right|_{x=y=z} - 2 \sum_{i=1}^n w_{i,z} K(\bm{x}_i, \bm{z}) + \sum_{i,j=1}^n w_{j,z} w_{i,z} K(\bm{x}_i, \bm{x}_j)\\
 	\| r_{w^*,z} \|_{\mathcal{F_K}_c}^2 &= \inf_{\substack{\bm{w}\in \mathbb{R}^n \\ \xi (\Pi_{k-1}^d) = 0}} \left ( \left. L_x L_y K(\bm{x}, \bm{y}) \right|_{x=y=z} - 2 \sum_{i=1}^n w_{i,z} K(\bm{x}_i, \bm{z}) + \sum_{i,j=1}^n w_{j,z} w_{i,z} K(\bm{x}_i, \bm{x}_j) \right)
 \end{align*}
 Minimizing this norm for $w \in \mathbb{R}^n$ with polynomial constraints leads to Eq (\ref{eq:weight_solve}). An error estimate for functions in $\mathcal{F_K}$ of the form:
 \begin{align*}
-	\inf_{\substack{\bm{w}\in \mathbb{R}^n \\ \xi (\Pi_{k-1}^d) = 0}} |\xi_{w,z}(f)| &\le \inf_{\substack{\bm{w}\in \mathbb{R}^n \\ \xi (\Pi_{k-1}^d) = 0}} ||r_{w,z}||_{\mathcal{F_K}_c} ||f||_{\mathcal{F_K}_c}\\
+	\inf_{\substack{\bm{w}\in \mathbb{R}^n \\ \xi (\Pi_{Q-1}^d) = 0}} |\xi_{w,z}(f)| &\le \inf_{\substack{\bm{w}\in \mathbb{R}^n \\ \xi (\Pi_{q-1}^d) = 0}} ||r_{w,z}||_{\mathcal{F_K}_c} ||f||_{\mathcal{F_K}_c}\\
 	|\xi_{w^*,z}(f)| &\le ||r_{w^*,z}||_{\mathcal{F_K}_c} ||f||_{\mathcal{F_K}_c}
 \end{align*}
 We then define the power function for cpd kernels as follows:
 \begin{equation}
-\mathcal{P}_{K_c}^2(z) = \min_{\substack{\bm{w} \in \mathbb{R}^n \\ \xi_{w,z} \left(\Pi_{q-1}^d \right) = 0}} \left \{||r_{w,z}||_{\mathcal{F_K}_c}^2 \right \}
+\mathcal{P}_{K_c}^2(z) = \inf_{\substack{\bm{w} \in \mathbb{R}^n \\ \xi_{w,z} \left(\Pi_{q-1}^d \right) = 0}} \left \{||r_{w,z}||_{\mathcal{F_K}_c}^2 \right \}
 \end{equation}
-
-\pagebreak
 
 \noindent According to \cite{Davydov2025}, we have the following proposition:
 \begin{proposition}
@@ -389,7 +396,7 @@ $\partial^{\alpha,\beta}K(\bm{z},\bm{z})$ exists for all $|\alpha|, |\beta| \le 
 \item
 $L_zK(\bm{x}_i,\bm{z})$ exists for all $i=1,\dots,N$ and
 \item
-Equation \ref{eq:weight_solve} is consistent.
+Equation (\ref{eq:weight_solve}) is consistent.
 \end{enumerate}
 Then the kernel-based numerical differentiation formula  satisfies:
 \begin{equation}
@@ -415,19 +422,24 @@ Then, for $r \in \mathbb{N}$, we get
 with the following coefficient definitions: $\begin{pmatrix}	r \\ \alpha \end{pmatrix} = \frac{r!}{\alpha!}, \alpha!=\alpha_1! \hdots \alpha_d!$.
 Growth function is defined as follows:
 \begin{equation}
-	\rho_{k-1,D}(\bm{z},X,\mu) := \sup \left \{ Lp(\bm{z}): p\in \Pi_{q-1}^d, | p(\bm{x_j}) | \le \| \bm{x}_j - \bm{x} \|_2^\mu, j=1,\hdots,n) \right \}
+	\rho_{t,L}(\bm{z},X,\mu) := \sup \left \{ Lp(\bm{z}): p\in \Pi_{t}^d, | p(\bm{x_j}) | \le \| \bm{x}_j - \bm{x} \|_2^\mu, j=1,\hdots,n) \right \}
 \end{equation}
-By \cite{Davydov2018}, the dual form of $\rho$ takes the form
-\begin{equation*}
-	\rho_{k-1,D}(\bm{z},Z,\| \cdot \|) := \inf_{\substack{\bm{w} \in \mathbb{R}^n \\ \xi_{w,z} \left(\Pi_{q-1}^d \right) = 0}}{\left \{ \| \bm{w} \|  \right \}}
-\end{equation*}
+By \cite{Davydov2018}, based on a dual argument $\rho$ takes the form
+\begin{align*}
+	\rho_{t,L}(\bm{z},Z,\| \cdot \|) &:= \inf_{\substack{\bm{w} \in \mathbb{R}^n \\ \xi_{w,z} \left(\Pi_{t}^d \right) = 0}}{\left \{ \| \bm{w} \|_{1,\mu} : Lp(\bm{z}) = \sum_{j=1}^n w_j p(\bm{x}_j) \forall p \in \Pi_t^d \right \} }, \\
+	\| \bm{w} \|_{1,\mu} &:= \sum_{j=1}^n |w_j| \| \bm{z} - \bm{x}_j \|_{\ell^2(\mathbb{R}^d)}^\mu
+\end{align*}
 We finally have the following by \cite{Davydov2025}:
 \begin{theorem}
-(Davydov, 2025) Let L be a differential operator of order $k$ and $K$ a cpd kernel of order $s$ on $\Omega$. Given $\bm{z}\in \Omega$ and $\bm{X}=\{ \bm{x}_1, \dots, \bm{x}_n \}$, with $S_{\bm{z},\bm{X}} \subset \Omega$. Assume that \ref{eq:weight_solve} is consistent and, for some $r \ge k$ and $\gamma \in (0,1]$, the kernel $K$ possesses continuous partial derivatives $\partial^{\alpha, \beta}K(\bm{x},\bm{y})$ for all $|\alpha|,|\beta| \le r$ and all $\bm{x},\bm{y} \in S_{\bm{z},\bm{X}}$, and $|K|_{\bm{z},\bm{X},r+\gamma} < \infty$. Define $q=\max\{ s, r+1 \}$. Then for $u \in \mathcal{F_K}$ the kernel-based numerical differentiation satisfies the error bound:
+(Davydov, 2025) Let L be a differential operator of order $k$ and $K$ a cpd kernel of order $s$ on $\Omega$. Given $\bm{z}\in \Omega$ and $\bm{X}=\{ \bm{x}_1, \dots, \bm{x}_n \}$, with $S_{\bm{z},\bm{X}} \subset \Omega$. Assume that (\ref{eq:weight_solve}) is consistent and, for some $r \ge k$ and $\gamma \in (0,1]$, the kernel $K$ possesses continuous partial derivatives $\partial^{\alpha, \beta}K(\bm{x},\bm{y})$ for all $|\alpha|,|\beta| \le r$ and all $\bm{x},\bm{y} \in S_{\bm{z},\bm{X}}$, and $|K|_{\bm{z},\bm{X},r+\gamma} < \infty$. Let $\max\{ s, r+1 \} \le t \le r$. Then for $u \in \mathcal{F_K}$ the kernel-based numerical differentiation satisfies the error bound:
 \begin{equation}
-\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le \rho_{q, L}(\bm{z}, \bm{X}, r+\gamma) |K|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_K}}
+	\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le \rho_{t, L}(\bm{z}, \bm{X}, r+\gamma) |K|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_K}}
 \end{equation}
 \end{theorem}
+Furthermore, since $\rho_{q,L}(\bm{z}, X, \mu) = C_\rho h_{\bm{z},X}^{\mu-k}$ with $C_\rho$ being scale independent, then we can represent the error estimate in terms of $h_{\bm{z},X}$:
+\begin{equation}
+	\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le C_\rho h_{\bm{z},X}^{r+\gamma-k} |K|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_K}}
+\end{equation}
 
 \pagebreak
 
@@ -447,7 +459,7 @@ We then say that $D_h (y,X) := \bm{w}_L^T$ and $E_h(y,X) := \bm{w}_0^T$. To solv
 	D_h (Y,X) u_h(X) = F(Y) &\rightarrow u_h(X) = D_h^\dagger (Y,X)F(Y) \\
 	u_h(Y) = E_h(Y,X) u_h(X) &\rightarrow u_h(Y) = E_h(Y,X) D_h^\dagger(Y,X) F(y)
 \end{align*}
-Locally we still need to solve the ill-conditioned system to retrieve the weights $\bm{w}_L^T$.
+We note that this method locally needs to solve an ill-conditioned system on the node-set $X$ to retrieve the weights $\bm{w}_L^T$.
 
 \subsection{GMLS}
 
@@ -467,90 +479,117 @@ Hence, the goal stays on minimizing the error of the approximation function thro
 
 Variational least Squares methods formulate the approximation through a least-squares minimization of a differential equations or its residual. As in \cite{Chen2025}, we define the following:
 \begin{align*}
-	u_{VLS}^h:= \frac{1}{2} \arg\inf_{v \in V_h} \left( \| Lv - f \|_{L^2(\Omega)} + h^{-3} \| v - g \|_{L^2(\partial \Omega)} \right)
+	u_{VLS}^h:= \frac{1}{2} \arg\inf_{v \in V_h} \left( \| Lv - f \|_{L^2(\Omega)} + h_X^{-3} \| v - g \|_{L^2(\partial \Omega)} \right)
 \end{align*}
-whose error estimates were made in terms of the fill distance of $X$ and by using the separation distance of $X$:
-\begin{align*}
-	h = h_X := \sup_{x \in \Omega} \min_{x_j \in X} \| x - x_j \|_{\ell^2(\mathbb{R}^d)}\\
-	q_X := \frac{1}{2} \min_{\substack{x_i, x_j \in X \\ x_i \neq x_j}} \| x_i - x_j \|_{\ell^2(\mathbb{R}^d)}
-\end{align*}
+whose error estimates were made in terms of the fill distance $h_X$ and separation distance $\sigma_X$ for $X$ as defined earlier.
 Since $u_{VLS}^h \in V_h$, then it is a linear combination of kernels $K(\cdot, x_i)$ with coefficients $\{c_{VLS,i}\}_{i=1}^{N_x}$. Hence, the minimizer above can be simplified as a minimizer over the coefficients of $u_{VLS}^h$.  
 
 \subsection{Discrete Least Squares RBF-FD}
 
-The theoretical results obtained for this theory arise from approximating a function $u$ by a function in $V_h$ via the following minimization scheme:
-\begin{align*}
-	s_\lambda := \arg\inf_{s\in V_h} \left( \| s - u \|_{\ell^2(\Omega)} + \lambda^2 \| s \|_{\mathcal{F_K}} \right)
-\end{align*}
-The discrete least squares is solved by using centers $Y$ and stencil nodes $X$. By assuming that the Fourier Transform of K has the following bound:
+According to \cite{Li2019}, the theoretical results obtained for this theory arise from approximating a function $u$ by a function in $V_h$ via the following minimization scheme:
 \begin{equation}
-	c_K (1+ \| \omega \|_2^2)^{-m} \le \hat{K}(\omega) \le  C_K (1+ \| \omega \|_2^2)^{-m} \label{eq:FourB}
+	\hat{u}_\tau := \arg\inf_{\hat{u}\in V_h} \left( \| \hat{u} - u \|_{\ell^2(Y)} + \tau^2 \| \hat{u} \|_{\mathcal{F_K}} \right)
+	\label{eq:DLS_theory}
 \end{equation}
-for some $m > d/2$, then the native space $\mathcal{F_K}$ is norm-equivalent to a Sobolev Space $W^{m}_2(\Omega)$. Then we have the following Lemma:
-\begin{proposition}
-	Let a kernel $K: \mathbb{R}^d \times \mathbb{R}^d \rightarrow \mathbb{R}$ satisfying \ref{eq:FourB} with smoothnes m > d/2 be given. Suppose $\Omega \subset \mathbb{R}^d$ is a bounded Lipschittz contnuous domain satisfying an interior ccone condition. Let X be a discrete set of trial centers with separation $q_z$, Let $Y \in Omega$ be another discrete set of collocation points with fill distance $h_X$. Then, there exists a constant depending on $\Omega, K, s$ and $\mu$ such that
+The discrete least squares is solved by using centers $Y = \{\bm{y}_1, \hdots, \bm{y}_m \} \in \Omega$ and stencil nodes $X$ defined as before. By assuming that the Fourier Transform of K has the following bound:
+\begin{equation}
+	c_K (1+ \| \omega \|_2^2)^{-s} \le \hat{K}(\omega) \le  C_K (1+ \| \omega \|_2^2)^{-s} \label{eq:FourB}
+\end{equation}
+for some $s > d/2$, then the native space $\mathcal{F_K}$ is norm-equivalent to a Sobolev Space $H^{s}(\Omega)$. Then we have the following Lemma:
+\begin{lemma}
+	Let a kernel $K: \mathbb{R}^d \times \mathbb{R}^d \rightarrow \mathbb{R}$ satisfying (\ref{eq:FourB}) with smoothnes s > d/2 be given. Suppose $\Omega \subset \mathbb{R}^d$ is a bounded Lipschittz contnuous domain satisfying an interior cone condition. Let X be a discrete set of trial centers with separation $q_X$, Let $Y \subset \Omega$ be another discrete set of collocation points with fill distance $h_Y$ (In the method being proposed later on, the labels are reversed but the results remain the same). Then, there exists a constant depending on $\Omega, K, s$ and $\mu$ such that
 	\begin{align*}
-		\| s \|_{W^{\mu}_2(\Omega)} \left( \| s \|_{ell^2(Y)} + \lambda^2 \| s \|_{W^s_2(\Omega)} \right), \text{ for any } \lambda \ge 0
-	\end{align*}	 
-\end{proposition}
+\| \hat{u} \|^2_{H^{\mu}(\Omega)} \le C h_Y^{d-2\mu}\left( \| \hat{u} \|_{\ell^2(Y)} + \tau^2 \| \hat{u} \|_{H^s(\Omega)} \right), \text{ for any } \lambda \ge 0
+	\end{align*}	
+	with the following circumstances:
+	\begin{enumerate}
+		\item
+		for $\tau \ge h_Y^{s-d/2}$ under the conditions of $0 \le \mu \le s$ and the set $Y$ being sufficiently dense for the sampling inequality to hold.
+		\item
+		for $0 \le \tau \le h_Y^{s-d/2}$ under the conditions that $d/2 <  \lfloor \tau \rfloor, \mu \le s$ and the set $Y$being dense enough with respect to $X$ for the following to hold:
+		\begin{align*}
+			C_{\Omega,K,s,\mu} h_Y^{d-2mu} \left( h_Y^{2s-d} - \tau^2 \right)_+ \sigma_X^{-2s+2\mu} \le \frac{1}{2}.
+		\end{align*}
+	\end{enumerate}
+	\label{lemma:DLS}
+\end{lemma}
+\noindent Following this results we have 2 further estimates that will be relevant in subsequent derivations with modification:
+\begin{theorem}
+	Suppose all of the assumptions in Proposition (\ref{lemma:DLS}) hold. Let $\hat{u}_\tau$ be the discrete least-squares solution of (6) amd suppose $u \in H^s(\Omega)$, then for $\mu \le s$:
+	\begin{equation}
+		\| \hat{u}_\tau - u \|_{H^\mu(\Omega)} \le C \left( \sigma_Y^d h_Y^{-\mu} h_X^s + h_Y^{d/2-\mu} \tau + \sigma_X^{s-\mu} h_X^{s-\mu} \right) \| u \|_{H^s(\Omega)}
+	\end{equation}
+	\label{thm:DLS}
+\end{theorem}
 
+\begin{corollary}
+	Let $\hat{u}_{\tau_*}$ be the regularized least squares solution of (\ref{eq:DLS_theory}) with regularization $\tau_* = h_Y^{m-d/2}$. Under the assumptions of lemma (\ref{lemma:DLS}), there exists some constant depending on $\Omega,K$ and $s$ such that
+	\begin{equation}
+		\| \hat{u}_{\tau_*} - u \|_{L^2(\Omega)} \le C \left( (\sigma_Y^d + \sigma_Z^s)h_X^s + h_Y^{s} \right) \| u \|_{H^s(\Omega)}
+	\end{equation}
+\end{corollary}
 
-\section{Operator Least Squares for RBF-FD}
+\pagebreak
 
-\subsection{Weight Constraint Setup}
+\section{Feature-Residual Least Squares}
 
-An idea relevent to a least square procedure within the RBFFD machinery was initially proposed in \cite{Shaback2003}, targeting the interpolator function. We propose instead analyzing the least squares in the direction of the numerical differentiation weights which leads to a minimum norm in the approximate solutions. Hence, rather than assuming a form for the solution, our goal is to approximate instead the operator through weights dual to $u$ sampled at nodes $X$. 
+\subsection{Intuition Setup}
 
-WRITEUP LEFT HERE TO DEVELOP ON.
+The proposed theory follows developments made in \cite{Davydov2025} alongside least squares ideas made in \cite{Li2019} to present error estimates for both, the discrete and continuous least squares local differentiation scheme. As stated earlier. the goal is to study approximation functions to solve \ref{eq:PDE} by approximating through Finite Difference schemes at stencil nodes $X$. The goal is to follow similar structure to \cite{Davydov2025}, from which 2 versions of the problem are studied
 
-\subsection{Consistency Error Analysis through Center-Based Kernel}
+\subsection{Feature map representation}
 
-Similar to the local interpolation scheme to derive the error functional, we begin by defining the kernel used for the reproduction scheme. Rather than using the interpolation kernel $K$, we define the following kernel:
-\begin{equation}
-	\tilde{K}(\bm{z}_1,\bm{z}_2) := \int_{\Omega'} K(\bm{y}, \bm{z}_1) K(\bm{y}, \bm{z}_2)
-\end{equation}
-Here we set $\Omega' \subseteq \mathbb{R}^d$. We can show this is a positive semi-definite kernel, and positive definite on the set of nodes $X$ by showing that the set $\{ K(\bm{x}_1,\cdot), \hdots, K(\bm{x}_n,\cdot)) \}$ is linearly independent in $L^2(\Omega')$. (NEED TO SHOW)
+Suppose $\mathcal{H}$ is some Hilbert Space with its inner product $\langle \cdot, \cdot \rangle_{\mathcal{H}}$. Later we will define $\mathcal{H}$ to be either $L^2(\Omega)$ or $\ell^(\mathbb{R}^d)$, depending on the scenario we are deriving. Let $\phi := \psi(\cdot,\bm{z}): \Omega \rightarrow \mathcal{H} \in \mathcal{C}^{\gamma, s}(\Omega)$ be a map that is bilinear H\"{o}der continuous. We will call this map the \textit{Feature-Residual Map} for the RBF-FD. Then we have the following:
+\begin{definition}
+	Let $\tilde{K}: \Omega \times \Omega \rightarrow \mathbb{R}$ such that $\tilde{K}(\bm{x},\bm{y}) = \langle \phi(\bm{x}), \phi(\bm{y}) \rangle_{\mathcal{H}}$. Then $\tilde{K}$ is a symmetric positive semidefinite kernel.
+\end{definition}
+\noindent By \textit{Moore–Aronszajn}, kernel $\tilde{K}$ generates an RKHS which we denote by $\mathcal{F_{\tilde{K}}}$, alongside its inner product $\langle \cdot, \cdot \rangle_{\mathcal{F_{\tilde{K}}}}$. We note that for $\tilde{K}$ to be positive definite on the set of nodes $X$ we require the set of maps $\{ \phi(\bm{x}_1), \hdots, \phi(\bm{x}_n)) \}$ to be linearly independent in $\mathcal{H}(\Omega)$. 
+
+\subsection{Consistency Error Derivation through Feature Maps}
+
+Same as with the standard RBF-FD to solve (\ref{eq:PDE}), we assume a linear approximation of $L$ via a set of weights $\{w_{i,z}\}_{i=1}^n$. By using the feature-residual maps and its kernel,we have the following: 
 \begin{align*}
-	\xi_{w,L,\tilde{K},X,z}(f) &= Lf(z) - \sum_{i=1}^n w_{i,z} f(x_i)\\
+	\xi_{w,\tilde{K},z}(f) &= Lf(z) - \sum_{i=1}^n w_{i,z} f(x_i)\\
 	&= L_z \left \langle f, \, \tilde{K}(\cdot, \bm{z}) \right \rangle_{\mathcal{F_{\tilde{K}}}} - \sum_{i=1}^n w_{i,z} \left \langle f, \, \tilde{K}(\cdot, \bm{x}_i) \right \rangle_{\mathcal{F_{\tilde{K}}}}\\
 	&= \left \langle f, \, L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i) \right \rangle_{\mathcal{F_{\tilde{K}}}}\\
-	&= \left \langle f, \, v_{w,L,\tilde{K},X,z} \right \rangle_{\mathcal{F_{\tilde{K}}}}
+	&= \left \langle f, \, v_{w,\tilde{K},z} \right \rangle_{\mathcal{F_{\tilde{K}}}}
 \end{align*}
 \begin{comment}
 	&= \left \langle L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i), \, L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i) \right \rangle_\mathcal{F_{\tilde{K}}}\\
 \end{comment}
-with $v_{w,L,\tilde{K},X,\Omega',z} := L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i)$. Then, in the same way as in the interpolation case, the goal is to minimize the Riesz representer $v_{w,L,\tilde{K},X,Y,z} := v_{w,\tilde{K},z}$. Since $\tilde{K}$ is a kernel, standard interpolation theory applies to get error estimates. However, rather than working with established theory, we proceed by exploiting the kernel structure.
+with $v_{w,\tilde{K},z} := L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i)$. Then, in the same way as in the interpolation case, the goal is to minimize the Riesz representer $v_{w,\tilde{K},z}$. Since $\tilde{K}$ is a kernel, standard interpolation theory applies to get error estimates. Be fore studying the error estimate, we first we proceed by exploiting the kernel structure.
 \begin{align*}
 	\| v_{w,\tilde{K},z} \|^2_{\mathcal{F_{\tilde{K}}}} &= \left \langle v_{w,\tilde{K},z}, v_{w,\tilde{K},z} \right \rangle_{\mathcal{F_{\tilde{K}}}}\\
 	&= \left. L_x L_y \tilde{K}(\bm{x}, \bm{y}) \right|_{x=y=z} - 2 \sum_{i=1}^n w_{i,z} L_z \tilde{K}(\bm{z}, \bm{x}_i) + \sum_{i,j=1}^n w_{i,z} w_{j,z} \tilde{K}(\bm{x}_i, \bm{x}_j)\\
-	&= \int_{\Omega'} Lz K(\bm{y},\bm{z}) L_z K(\bm{y}, \bm{z}) - \int_{\Omega'} 2 \sum_{i=1}^n w_{i,z} L_z K(\bm{y}, \bm{z}) K(\bm{y}, \bm{x}_i) \\ & \qquad + \int_{\Omega'} \sum_{i,j=1}^n w_{i,z} w_{j,z} K(\bm{y}, \bm{x}_i) K(\bm{y}, \bm{x}_j)\\
-	&= \int_{\Omega'} \left ( Lz K(\bm{y},\bm{z}) - \sum_{i=1}^n w_{i,z} K(\bm{y}, \bm{x}_i) \right)^2\\
-	&= \int_{\Omega'} r_{w_z}^2(\bm{y})\\
-	\| v_{w^*,\tilde{K},z} \|_{\mathcal{F_{\tilde{K}}}} &= \inf_{\bm{w}\in \mathbb{R}^n} \left( \int_{\Omega'} r_{w_z}^2(\bm{y}) \right)^{1/2}
+	&= \langle L_z \phi(\bm{z}), L_z \phi(\bm{z}) \rangle_{\mathcal{H}} - 2 \sum_{i=1}^n w_{i,z} \langle L_z \phi( \bm{z}), \phi(\bm{x}_i) \rangle_{\mathcal{H}} + \sum_{i,j=1}^n w_{i,z} w_{j,z} \langle \phi(\bm{x}_i), \phi(\bm{x}_j) \rangle_{\mathcal{H}}\\
+	&=  \left \langle Lz \phi(\bm{z}) - \sum_{i=1}^n w_{i,z} \phi(\bm{x}_i) \right \rangle_{\mathcal{H}}\\
+	&= \left \| Lz \phi(\bm{z}) - \sum_{i=1}^n w_{i,z} \phi(\bm{x}_i) \right \|^2_{\mathcal{H}}\\
+	\| v_{w^*,\tilde{K},z} \|_{\mathcal{F_{\tilde{K}}}} &= \inf_{\bm{w}\in \mathbb{R}^n} \left \| L_z \phi(\bm{z}) - \sum_{i=1}^n w_{i,z} \phi(\bm{x}_i) \right \|_{\mathcal{H}}
 \end{align*}
-Solving the minimizer for the residual in $L^2$ leads to:
+Solving the minimizer for the residual in $\mathcal{H}$ leads to:
 \begin{equation}
-	\left \langle K(X,\cdot), \, K(\cdot, X) \right \rangle_{L^2(\Omega')} \bm{w}_z^* = \left \langle K(X, \cdot), \, L_z K(\cdot, \bm{z}) \right \rangle_{L^2(\Omega')}
+	\left \langle \phi(X), \, \phi(X)^T \right \rangle_{\mathcal{H}(\Omega)} \bm{w}_z^* = \left \langle \phi(X), \, L_z \phi(\bm{z}) \right \rangle_{\mathcal{H}(\Omega)}
 \end{equation}
-Assuming that $K$ is a kernel for an RKHS $\mathcal{F_K}$, if $T(g) := \int_{\Omega'} K(\bm{y}, \cdot) g(\bm{y})$, then:
-\begin{align*}
-	\| v_{w,\tilde{K},z} \|_{\mathcal{F_{K}}} &= \left \| L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i) \right \|_{\mathcal{F_{K}}}\\
-	&= \left \| \int_{\Omega'} K(\cdot, \bm{y}) r_{w_z}(\bm{y}) \right \|_{\mathcal{F_{K}}}\\
-	&= \inf_{\substack{g: T(g)=T(r_{w_z})}} \| g \|_{L^2(\Omega'}\\
-	&\le \| v_{w,K,z} \|_{L^2(\Omega')}\\
-	&\le \left( \int_{\Omega'} \| v_{w,K,z} \|^2_{\mathcal{F_{K}}} \| K(\cdot,\bm{y}) \|^2_{\mathcal{F_{K}}} \right)^{1/2}\\
-	&\le \left( \int_{\Omega'} \| K(\cdot,\bm{y}) \|^2_{\mathcal{F_{K}}} \right)^{1/2} \| v_{w,K,z} \|_{\mathcal{F_{K}}}
-\end{align*}
-\begin{comment}
-Hence, We get that $\mathcal{F_K} \hookrightarrow \mathcal{F_{\tilde{K}}}$.
-\end{comment}
-By letting $\Omega'$ by of unit volume for $L^2(\Omega')$ and $K$ be a translation-invariant kernel with unit value at $\|\bm{x} - \bm{y} \|_{\mathbb{R}^d} = \bm{0}$, then $\| v_{w,\tilde{K},z} \|_{\mathcal{F_{K}}} \le \| v_{w,K,z} \|_{\mathcal{F_{K}}}$. We can also share relate the 2 representers under their respective norms by assuming $\Omega' \subseteq \Omega$:
-\begin{align*}
-	\| v_{w,\tilde{K},z} \|_{\mathcal{F_{\tilde{K}}}} &= \| r_{w_z} \|_{L^2(\Omega')}\\
-	&= \| v_{w,K,z} \|_{L^2(\Omega')}\\
-	&\le \| v_{w,K,z} \|_{L^2(\Omega)}\\
-	&\le \| v_{w,K,z} \|_{\mathcal{F_{K}}(\Omega)}\\	
-\end{align*}
+
+\subsection{Consistency Error Analysis for General Feature Map}
+
+Assuming that $\tilde{K}$ is a pd kernel, we can apply \cite{Davydov2025} to receive the following error estimate:
+\begin{equation}
+	\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le C_\rho h_{\bm{z},X}^{r+\gamma-k} |\tilde{K}|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_K}}
+\end{equation}
+This error estimate depends on the polynomial exactness assumptions for generating the weights. We can change this condition by providing other assumptions on the feature map and get error estimates.
+
+\subsubsection{Continuous Least Squares}
+
+\subsubsection{Discrete Least Squares}
+
+\section{Feature-Residual Regularized Least Squares}
+
+Assume Kernel to have decaying Fourier. Then The kernel is isomorphic to the sobolev space. provide error estimates for discrete and continuous least squares.
+
+\subsection{Continuous Least Squares Derivation}
+
+\subsection{Discrete Least Squares Consistency Error Analysis}
 
 \pagebreak
 
@@ -589,7 +628,7 @@ Therefore, the error estimate (\ref{eq:LeastSquaresEstimate}) for the local Ordi
 \label{eq:LeastSquaresEstimate}
 \end{align}
 
-\subsection{Least Squares Finite Spaces and Interpolation Results}
+\section{Regularized Least Squares on Finite Space Results}
 
 Suppose $\left\{p_i\right\}_{i=1}^l$ is a set of polynomials augmenting the radial basis functions. Let $\Pi_{q-1}^d=span\left\{p_i\right\}_{i=1}^l$ with polynomial degree up to $k$. We want to reproduce the operator exactly on the polynomial basis: 
 \begin{align*}
