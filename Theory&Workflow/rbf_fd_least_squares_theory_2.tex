@@ -410,14 +410,14 @@ To define the consistency order, we define the following stencil as the stencil 
 \begin{align*}
 	S_{\bm{z},X} := \bigcup_{i=1}^N[\bm{z}, \bm{x}_i]
 \end{align*}
-Then for $U: S_{\bm{x},X} \times S_{\bm{x},X} \rightarrow \mathbb{R}$, we define a binary H\"{o}der continuity semi-norm in the form:
+Then for $K: S_{\bm{x},X} \times S_{\bm{x},X} \rightarrow \mathbb{R}$, we define a binary H\"{o}der continuity semi-norm in the form:
 \begin{align*}
-	|U|_{\bm{z},X,\gamma}:=\sup_{\substack{\bm{x},\bm{y}\in S_{\bm{z},X} \\ \bm{x} \neq \bm{z}, \bm{y} \neq \bm{z}}} \frac{\left| U(\bm{x},\bm{y}) - U(\bm{x},\bm{z}) - U(\bm{z},\bm{y}) + U(\bm{z},\bm{z}) \right|}{\| \bm{x} - \bm{z}\|_2^\gamma \| \bm{y} - \bm{z} \|_2^\gamma} , 0 < \gamma, \le 1
+	|K|_{\bm{z},X,\gamma}:=\sup_{\substack{\bm{x},\bm{y}\in S_{\bm{z},X} \\ \bm{x} \neq \bm{z}, \bm{y} \neq \bm{z}}} \frac{\left| K(\bm{x},\bm{y}) - K(\bm{x},\bm{z}) - K(\bm{z},\bm{y}) + K(\bm{z},\bm{z}) \right|}{\| \bm{x} - \bm{z}\|_2^\gamma \| \bm{y} - \bm{z} \|_2^\gamma} , 0 < \gamma, \le 1
 \end{align*}
 Then, for $r \in \mathbb{N}$, we get
 \begin{align*}
-	|U|_{\bm{z},X,r+\gamma}:=\frac{1}{(\gamma+1)^2\hdots (\gamma+r)^2} \left( \sum_{|\alpha|=r} \sum_{|\beta|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix}
-\begin{pmatrix}	r \\ \beta \end{pmatrix} |\partial^{\alpha,\beta}U|_{\bm{z},X,\gamma}^2	 \right)^{1/2},
+	|K|_{\bm{z},X,r+\gamma}:=\frac{1}{(\gamma+1)^2\hdots (\gamma+r)^2} \left( \sum_{|\alpha|=r} \sum_{|\beta|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix}
+\begin{pmatrix}	r \\ \beta \end{pmatrix} |\partial^{\alpha,\beta}K|_{\bm{z},X,\gamma}^2	 \right)^{1/2},
 \end{align*}
 with the following coefficient definitions: $\begin{pmatrix}	r \\ \alpha \end{pmatrix} = \frac{r!}{\alpha!}, \alpha!=\alpha_1! \hdots \alpha_d!$.
 Growth function is defined as follows:
@@ -535,15 +535,18 @@ for some $s > d/2$, then the native space $\mathcal{F_K}$ is norm-equivalent to 
 
 \subsection{Intuition Setup}
 
-The proposed theory follows developments made in \cite{Davydov2025} alongside least squares ideas made in \cite{Li2019} to present error estimates for both, the discrete and continuous least squares local differentiation scheme. As stated earlier. the goal is to study approximation functions to solve \ref{eq:PDE} by approximating through Finite Difference schemes at stencil nodes $X$. The goal is to follow similar structure to \cite{Davydov2025}, from which 2 versions of the problem are studied
+The proposed theory follows developments made in \cite{Davydov2025} alongside least squares ideas made in \cite{Li2019} to present error estimates for both, the discrete and continuous least squares local differentiation scheme. As stated earlier, the goal is to study approximation functions to solve (\ref{eq:PDE}) by approximating through Finite Difference schemes at stencil nodes $X$. Thus, we follow similar structure to \cite{Davydov2025}, from which 2 versions of the problem are studied, then further theory is developed for the regularized least squares. Finally, we will apply theoretical results from earlier work based kernels with Fourier bounds.
 
 \subsection{Feature map representation}
 
-Suppose $\mathcal{H}$ is some Hilbert Space with its inner product $\langle \cdot, \cdot \rangle_{\mathcal{H}}$. Later we will define $\mathcal{H}$ to be either $L^2(\Omega)$ or $\ell^(\mathbb{R}^d)$, depending on the scenario we are deriving. Let $\phi := \psi(\cdot,\bm{z}): \Omega \rightarrow \mathcal{H} \in \mathcal{C}^{\gamma, s}(\Omega)$ be a map that is bilinear H\"{o}der continuous. We will call this map the \textit{Feature-Residual Map} for the RBF-FD. Then we have the following:
+Suppose $\mathcal{H}$ is some Hilbert Space with its inner product $\langle \cdot, \cdot \rangle_{\mathcal{H}}$. Later we will define $\mathcal{H}$ to be either $L^2$ or $\ell^(\mathbb{R}^d)$, depending on the scenario we are deriving. Let $\phi: U \rightarrow \mathcal{H} \in \mathcal{C}^{\gamma, s}(U;\mathcal{H})$ be a map that is H\"{o}lder continuous on a neighborhood U containing $X$ under the $\mathcal{H}$ norm. We will call this map the \textit{Feature-Residual Map} for the RBF-FD. Then we have the following:
 \begin{definition}
-	Let $\tilde{K}: \Omega \times \Omega \rightarrow \mathbb{R}$ such that $\tilde{K}(\bm{x},\bm{y}) = \langle \phi(\bm{x}), \phi(\bm{y}) \rangle_{\mathcal{H}}$. Then $\tilde{K}$ is a symmetric positive semidefinite kernel.
+	Let $\tilde{K}: U \times U \rightarrow \mathbb{R}$ such that $\tilde{K}(\bm{x},\bm{y}) := \langle \phi(\bm{x}), \phi(\bm{y}) \rangle_{\mathcal{H}}$. Then $\tilde{K}$ is a symmetric positive semidefinite kernel of the feature map.
 \end{definition}
-\noindent By \textit{Moore–Aronszajn}, kernel $\tilde{K}$ generates an RKHS which we denote by $\mathcal{F_{\tilde{K}}}$, alongside its inner product $\langle \cdot, \cdot \rangle_{\mathcal{F_{\tilde{K}}}}$. We note that for $\tilde{K}$ to be positive definite on the set of nodes $X$ we require the set of maps $\{ \phi(\bm{x}_1), \hdots, \phi(\bm{x}_n)) \}$ to be linearly independent in $\mathcal{H}(\Omega)$. 
+\noindent By \textit{Moore–Aronszajn}, kernel $\tilde{K}$ generates an RKHS which we denote by $\mathcal{F_{\tilde{K}}}$, alongside its inner product $\langle \cdot, \cdot \rangle_{\mathcal{F_{\tilde{K}}}}$. Furthermore, we have the following:
+\begin{proposition}
+	Let $\phi: U \rightarrow \mathcal{H}$ be a feature map. Then $\tilde{K}(X,X)$ is positive definite if and only if $\{\phi(\bm{x}_i)\}_{i=1}^n$ is a linearly independent set.
+\end{proposition}
 
 \subsection{Consistency Error Derivation through Feature Maps}
 
@@ -568,20 +571,55 @@ with $v_{w,\tilde{K},z} := L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \
 \end{align*}
 Solving the minimizer for the residual in $\mathcal{H}$ leads to:
 \begin{equation}
-	\left \langle \phi(X), \, \phi(X)^T \right \rangle_{\mathcal{H}(\Omega)} \bm{w}_z^* = \left \langle \phi(X), \, L_z \phi(\bm{z}) \right \rangle_{\mathcal{H}(\Omega)}
+	\left \langle \phi(X), \, \phi(X)^T \right \rangle_{\mathcal{H}} \bm{w}_z^* = \left \langle \phi(X), \, L_z \phi(\bm{z}) \right \rangle_{\mathcal{H}}
 \end{equation}
 
 \subsection{Consistency Error Analysis for General Feature Map}
 
 Assuming that $\tilde{K}$ is a pd kernel, we can apply \cite{Davydov2025} to receive the following error estimate:
 \begin{equation}
-	\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le C_\rho h_{\bm{z},X}^{r+\gamma-k} |\tilde{K}|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_K}}
+	\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le C_\rho h_{\bm{z},X}^{r+\gamma-k} |\tilde{K}|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_{\tilde{K}}}}
 \end{equation}
-This error estimate depends on the polynomial exactness assumptions for generating the weights. We can change this condition by providing other assumptions on the feature map and get error estimates.
+Due to the inner product structure of $\tilde{K}$, we can simplify the mixed seminorm of factor. We first start by studying the seminorm each derivative operator term:
+\begin{align*}
+	| \partial^{\alpha,\beta} \tilde{K} |_{z,X,\gamma} &=  \sup_{\substack{\bm{x},\bm{y} \in S_{z,X} \\ \bm{x} \neq \bm{z}, \bm{y} \neq \bm{z}}} \frac{|\partial^{\alpha,\beta}\tilde{K}(\bm{x},\bm{y}) - \partial^{\alpha,\beta}\tilde{K}(\bm{x},\bm{z}) - \partial^{\alpha,\beta}\tilde{K}(\bm{y},\bm{z}) + \partial^{\alpha,\beta}\tilde{K}(\bm{z},\bm{z}) |}{\| \bm{x} - \bm{z} \|_2^\gamma \| \bm{y} - \bm{z} \|_2^\gamma} \\
+	&= \sup_{\substack{\bm{x},\bm{y} \in S_{z,X} \\ \bm{x} \neq \bm{z}, \bm{y} \neq \bm{z}}} \frac{\left| \langle \partial^{\alpha}\phi(\bm{x}), \partial^{\beta}\phi(\bm{y}) \rangle_\mathcal{H} - \langle \partial^{\alpha}\phi(\bm{x}), \partial^{\beta}\phi(\bm{z}) \rangle_\mathcal{H} - \langle  \partial^{\alpha}\phi(\bm{y}), \partial^{\beta}\phi(\bm{z}) \rangle_\mathcal{H} + \langle \partial^{\alpha}\phi(\bm{z}), \phi(\partial^{\beta}\bm{z}) \rangle_\mathcal{H} \right|}{\| \bm{x} - \bm{z} \|_2^\gamma \| \bm{y} - \bm{z} \|_2^\gamma}\\
+	&= \sup_{\substack{\bm{x},\bm{y} \in S_{z,X} \\ \bm{x} \neq \bm{z}, \bm{y} \neq \bm{z}}} \frac{\langle \partial^{\alpha}\phi(\bm{x}) - \partial^{\alpha}\phi(\bm{z}), \partial^{\beta}\phi(\bm{y}) - \partial^{\beta}\phi(\bm{z}) \rangle_\mathcal{H}}{\| \bm{x} - \bm{z} \|_2^\gamma \| \bm{y} - \bm{z} \|_2^\gamma}\\
+	&= \sup_{\substack{\bm{x},\bm{y} \in S_{z,X} \\ \bm{x} \neq \bm{z}, \bm{y} \neq \bm{z}}} \frac{\| \partial^{\alpha}\phi(\bm{x}) - \partial^{\alpha}\phi(\bm{z}) \|_\mathcal{H} \| \partial^{\beta}\phi(\bm{y}) - \partial^{\beta}\phi(\bm{z}) \|_\mathcal{H}}{\| \bm{x} - \bm{z} \|_2^\gamma \| \bm{y} - \bm{z} \|_2^\gamma}\\
+	&= C_{\phi,\alpha,\mathcal{H}} C_{\phi,\beta,\mathcal{H}}, \qquad \text{ by H\"{o}lder continuity over } \mathcal{H}
+\end{align*}
+This simplification will help separate the summation terms in the mixed seminorm as follows:
+\begin{align*}
+	| \tilde{K} |_{\bm{z},X,r+\gamma} &= \frac{1}{(\gamma+1)^2\hdots (\gamma+r)^2} \left( \sum_{|\alpha|=r} \sum_{|\beta|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix}
+\begin{pmatrix}	r \\ \beta \end{pmatrix} |\partial^{\alpha,\beta}K|_{\bm{z},X,\gamma}^2	 \right)^{1/2}\\
+	&= \frac{1}{(\gamma+1)^2\hdots (\gamma+r)^2} \left( \sum_{|\alpha|=r} \sum_{|\beta|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix}
+\begin{pmatrix}	r \\ \beta \end{pmatrix} C^2_{\phi,\alpha,\mathcal{H}} C^2_{\phi,\beta,\mathcal{H}} \right)^{1/2} \\
+	&= \frac{1}{(\gamma+1)^2\hdots (\gamma+r)^2} \left( \sum_{|\alpha|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix} C^2_{\phi,\alpha,\mathcal{H}} \right) \\
+	&\le\frac{d^r C^2_{\phi,r,\mathcal{H}}}{\Pi_{j=1}^r(\gamma+j)^2} 
+\end{align*}
+where $C_{\phi,r,\mathcal{H}} := \max_{|\alpha|=r}C_{\phi,\alpha,\mathcal{H}}$.  Therefore, er can now state the relate the error estimate result with the norm of the feature maps. 
+\begin{align}
+	\left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le \frac{d^{r/2} C_\rho C_{\phi,r,\mathcal{H}}}{\sqrt{\Pi_{j=1}^r(\gamma+j)^2}} h_{\bm{z},X}^{r+\gamma-k} \| u \|_{\mathcal{F_{\tilde{K}}}}
+	\label{eq:FRLS_err}
+\end{align}
 
-\subsubsection{Continuous Least Squares}
+
+Note that this error estimate depends on the polynomial exactness assumptions for generating the weights. We can change this condition by providing other assumptions on the feature map and derive other error estimates.
 
 \subsubsection{Discrete Least Squares}
+
+Suppose $\mathcal{H}=\ell^2_m(\mathbb{R}^d)$ where $\| v \|_{\ell^2_{m}}=\sum_{i=1}^m v(x_i)^2$ for $v\in\mathcal{H}$. By assuming that, for fixed $x$, $\phi(x)$ is H\"{o}lder continuous in the usual way, then the further can establish the following:
+\begin{align*}
+	C_{\phi,r,\ell^2} &= \max_{r=|\alpha|}\sup_{\substack{\bm{x} \in S_{z,X} \\ \bm{x} \neq \bm{z}}} \frac{\| \partial^{\alpha}\phi(\bm{x}) - \partial^{\alpha}\phi(\bm{z}) \|_{\mathcal{\ell}^2}}{\| \bm{x} - \bm{z} \|_2^\gamma}\\
+	&= \max_{r=|\alpha|}\sup_{\substack{\bm{x} \in S_{z,X} \\ \bm{x} \neq \bm{z}}} \frac{\left( \sum_{i=1}^m (\partial^\alpha\phi(\bm{x},\bm{y}_i) - \partial^\alpha\phi(\bm{z},\bm{y}_i) )^2 \right)^{1/2}}{\| \bm{x} - \bm{z} \|_2^\gamma}, \text{ by H\"{o}lder continuity,}\\
+	&= \max_{r=|\alpha|}\sup_{\substack{\bm{x} \in S_{z,X} \\ \bm{x} \neq \bm{z}}} \frac{\left( \sum_{i=1}^m (C_\phi\| \bm{x} - \bm{z} \|_{2} )^2 \right)^{1/2}}{\| \bm{x} - \bm{z} \|_2^\gamma}\\
+	&= \sqrt{m}C_\phi
+\end{align*}
+Thus, we get the following error estimate for DLS:
+\begin{equation}
+	\left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le C_\rho C_{\phi} \frac{d^{r/2} \sqrt{m}}{\sqrt{\Pi_{j=1}^r(\gamma+j)^2}} h_{\bm{z},X}^{r+\gamma-k} \| u \|_{\mathcal{F_{\tilde{K}}}}
+\end{equation}
+Here, we have that the upper bound in terms of the centers only affects as the center selection increases. Furthermore, we only need linear independence between the feature maps for the estimate to work.
 
 \section{Feature-Residual Regularized Least Squares}
 
