@@ -129,7 +129,8 @@ def local_weights_solve(context, i, eps0, fixed_eps=False):
     return z if not context.augmentation else Q2 @ z + w_1, np.linalg.cond(M)
 
 ### Least Squares
-def local_weights_ls(context, i, eps0, fixed_eps=False, lam=1.0e-0):
+def local_weights_ls(context, i, eps0, fixed_eps=False, lam=1.0):
+
     Ai = context.A[i]
     P = context.nodes
 
@@ -137,125 +138,122 @@ def local_weights_ls(context, i, eps0, fixed_eps=False, lam=1.0e-0):
     Ps = P[s]
     num_nodes = len(Ps)
 
+    # --------------------------------------------------
+    # Local centers and kernel matrix
+    # --------------------------------------------------
     k = context.centers_info
+
     dP_norm = np.linalg.norm(Ps - P[i], axis=1)
     r_max = np.max(dP_norm)
-    points = geometry.quasi_circle(1. * r_max, k)
+
+    points = geometry.quasi_circle(r_max, k)
     Cs = P[i] + points
-    num_centers = len(Cs)
 
     diff_M = Ps[None, :, :] - Cs[:, None, :]
 
-    if fixed_eps:
-        eps = eps0
-    else:
-        eps = rbf.stencil_eps(diff_M, eps0)
+    eps = eps0 if fixed_eps else rbf.stencil_eps(diff_M, eps0)
 
     M = context.phi(diff_M, eps)
 
     diff_b = P[i][None, :] - Cs
     b = context.L_phi(diff_b, Ai, eps)
 
+    # --------------------------------------------------
+    # Polynomial augmentation
+    # --------------------------------------------------
     if context.augmentation:
+
         Pmat = context.poly_basis(Ps)
         b_poly = context.L_poly(P[i], Ai)
+
         pdim = Pmat.shape[1]
 
-        Q, R = np.linalg.qr(Pmat, mode="complete")
+        Q, R_poly = np.linalg.qr(Pmat, mode="complete")
+
         Q1 = Q[:, :pdim]
         Q2 = Q[:, pdim:]
 
-        w_1 = Q1 @ np.linalg.solve(R[:pdim].T, b_poly)
-        b_2 = M @ w_1
+        w_1 = Q1 @ np.linalg.solve(
+            R_poly[:pdim, :pdim].T, b_poly
+        )
+
         M = M @ Q2
+        b_2 = b - M @ np.zeros(Q2.shape[1])  # initialized below
+
     else:
+
         Q2 = np.eye(num_nodes)
         w_1 = np.zeros(num_nodes)
-        b_2 = np.zeros(num_centers)
+        b_2 = b
 
     # --------------------------------------------------
-    # RKHS residual regularization (rank-revealing eig)
+    # No remaining degrees of freedom
+    # --------------------------------------------------
+    if Q2.shape[1] == 0:
+        return w_1, np.nan
+
+    # --------------------------------------------------
+    # RKHS residual regularization
     # --------------------------------------------------
     if lam > 0:
 
         gram_sign = context.rbf_gram_sign
 
         diff_G = Ps[:, None, :] - Ps[None, :, :]
-        G = gram_sign*context.phi(diff_G, eps)
+        G = gram_sign * context.phi(diff_G, eps)
 
         diff_c = P[i][None, :] - Ps
-        c = gram_sign*context.L_phi(diff_c, Ai, eps)
+        c = gram_sign * context.L_phi(diff_c, Ai, eps)
 
         H = Q2.T @ G @ Q2
         g = Q2.T @ (c - G @ w_1)
 
         H = 0.5 * (H + H.T)
 
-        # Symmetric eigendecomposition
         eigvals, V = np.linalg.eigh(H)
 
-        # Numerical rank tolerance
         scale = np.max(np.abs(eigvals))
-        rtol = 100 * np.finfo(float).eps * max(H.shape)
-        tol = rtol * scale
+        tol = 100 * np.finfo(float).eps * H.shape[0] * scale
 
-        # Significant negative eigenvalues indicate indefiniteness
         if eigvals[0] < -tol:
             raise np.linalg.LinAlgError(
                 f"Reduced Gram matrix is indefinite: "
                 f"lambda_min={eigvals[0]:.3e}, tolerance={tol:.3e}"
             )
 
-        # Keep numerically significant positive eigenvalues
         keep = eigvals > tol
 
-        # Check whether discarded eigendirections contain a
-        # significant component of the linear term
         g_hat = V.T @ g
         null_component = np.linalg.norm(g_hat[~keep])
         g_scale = max(np.linalg.norm(g), np.finfo(float).tiny)
 
         if null_component > 1.0e-10 * g_scale:
             raise np.linalg.LinAlgError(
-                "The linear regularization term has a significant "
-                "component in the numerical nullspace of H. "
-                f"Relative component: {null_component / g_scale:.3e}"
+                "Linear regularization term has a significant "
+                "component in the numerical nullspace of H."
             )
 
-        # Rectangular factorization H ≈ B.T @ B
         if np.any(keep):
+
             sqrt_eig = np.sqrt(eigvals[keep])
 
             B = sqrt_eig[:, None] * V[:, keep].T
             q = g_hat[keep] / sqrt_eig
-        else:
-            B = np.zeros((0, H.shape[0]))
-            q = np.zeros(0)
 
-        # Augmented least-squares system
-        M = np.vstack([
-            M,
-            np.sqrt(lam) * B
-        ])
-
-        b_2 = np.concatenate([
-            b - b_2,
-            np.sqrt(lam) * q
-        ])
-
-    else:
-        b_2 = b - b_2
+            M = np.vstack((M, np.sqrt(lam) * B))
+            b_2 = np.concatenate((b_2, np.sqrt(lam) * q))
 
     # --------------------------------------------------
     # QR least-squares solve
     # --------------------------------------------------
     Q, R = np.linalg.qr(M, mode="reduced")
+
     y = Q.T @ b_2
     z = np.linalg.solve(R, y)
 
-    w = z if not context.augmentation else Q2 @ z + w_1
+    w = Q2 @ z + w_1 if context.augmentation else z
 
-    return w, np.linalg.cond(M)
+    return w, np.linalg.cond(R)
     
 def local_grad_solve(context, i, eps0, fixed_eps=False, add_anisotropy=True):
     At = context.A[i].T

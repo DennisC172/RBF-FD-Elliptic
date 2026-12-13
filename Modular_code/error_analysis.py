@@ -289,9 +289,9 @@ def data_output(example_num):
     # PRACTICE RUN: CHECK COMPILE
     # -----------------------------
     print('=======================Code Compiling Study=======================')
-    rbf_shape = 'gaussian'
+    rbf_shape = 'quintic'
     shape_domain = 'square'
-    augmentation = False
+    augmentation = True
     
     # Provide whether the solve is sparse or dense
     sparse = True
@@ -301,10 +301,10 @@ def data_output(example_num):
     eig_1 = "lambda p: 1e0"
     eig_2 = "lambda p: 1e0"
     angle = "lambda p: 0.0"    
-    num_stencil_nodes = 6
-    num_centers = 3
-    eps = 3.0
-    fixed_eps = True
+    num_stencil_nodes = 25
+    num_centers = 5
+    eps = 0.075
+    fixed_eps = False
     
     context, u_soln, u_ex = pde_context_provider(L, N_int, eval(eig_1), eval(eig_2),
                                                  num_stencil_nodes,
@@ -320,21 +320,21 @@ def data_output(example_num):
     # (mirrors the values each TEST block set before its loop in the
     # original sequential script)
     # -----------------------------
-    N_ints = [20, 30, 50, 75, 100, 125, 150, 175, 200, 250, 300, 500, 750]
-    INV_L_S = [1e-3,5e-3,1e-2,5e-2,1e-1,5e-1,1.0,1.5,2.0]
-    N_S_N = [5,7,10,15,20,25]
-    N_C_R = [5,7,10,15,20,25,40,50]
-    Eig_R_2 = [1e1,5e0,1e0,5e-1,1e-1,5e-2,1e-2,5e-3,1e-3,5e-4,1e-4,5e-5,1e-5]
+    N_ints = [20, 30, 50, 75, 100, 125, 150, 175, 200, 250]
+    INV_L_S = [1e-3]#,5e-3,1e-2,5e-2,1e-1,5e-1,1.0,1.5,2.0]
+    N_S_N = [15,20,25,30,50,75]
+    N_C_R = [3,5,7,9,10,12]
+    Eig_R_2 = [1e1,5e0,1e0,5e-1,1e-1,5e-2,1e-2,5e-3,1e-3,5e-4,1e-4]
     Eig_RAD_24 = [0.0, 4.0, 6.0, 8.0, 12.0, 16.0, 18.0, 20.0, 24.0]
     
     N_int = 100
     eig_1 = "lambda p: 1e0"
     eig_2 = "lambda p: 1e-4"
     angle = "lambda p: 12.0/24.0*np.pi"
-    eps = 0.951745
-    fixed_eps = True
-    num_stencil_nodes = 6
-    num_centers = 3
+    eps = 0.05
+    fixed_eps = False
+    num_stencil_nodes = 25
+    num_centers = None
 
     # -----------------------------
     # TEST 1: INTERIOR GRID SIZE
@@ -405,7 +405,7 @@ def data_output(example_num):
     # TEST 3: NUMBER CENTER RINGS
     # -----------------------------
     print('===================3: Number of Center Study====================')
-    #N_C_R = [3]
+    N_C_R = [3]
     rows = []
     
     for x in N_C_R:
@@ -470,7 +470,7 @@ def data_output(example_num):
     append_sheet_to_excel('Eigenvector Angle', rows, output_path)
 
 if __name__ == "__main__":
-    example_nums = [2]
+    example_nums = [3,4,5,10,11]
     
     for example_num in example_nums:
         data_output(example_num)

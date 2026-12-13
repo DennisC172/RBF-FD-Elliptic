@@ -158,16 +158,16 @@ if __name__ == "__main__":
     example_num = "10"
     
     # Define the nodes per stencil
-    num_stencil_nodes = 6
+    num_stencil_nodes = 50
     
     # Define the number of rings with quasi-uniform nodes
     # For Square solve, let num_centers := None
     num_centers = 5
     
     # Define the shape and parameters of the radial basis function
-    rbf_shape = 'gaussian'
+    rbf_shape = 'quintic'
     augmentation = True
-    eps = 0.025
+    eps = 0.075
     fixed_eps = False
 
     # -----------------------------

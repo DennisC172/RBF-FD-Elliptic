@@ -1,0 +1,1122 @@
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{comment}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage{bm}
+\usetikzlibrary{positioning, arrows.meta}
+\usepackage{pdfpages}
+\usepackage{hyperref}
+\usepackage{xurl}
+
+\geometry{margin=1in}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue
+}
+
+\definecolor{codebg}{rgb}{0.96,0.96,0.96}
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  language=Python,
+  showstringspaces=false,
+  columns=fullflexible,
+  keywordstyle=\color{blue!70!black}
+}
+
+\newcommand{\diver}{\nabla\!\cdot}
+\newcommand{\grad}{\nabla}
+\newcommand{\bx}{\mathbf{x}}
+\newcommand{\bp}{\mathbf{p}}
+\newcommand{\R}{\mathbb{R}}
+% Native spaces (redefine here to change the notation everywhere)
+\newcommand{\FK}{\mathcal{F}_K}               % native space of the kernel K
+\newcommand{\FKt}{\mathcal{F}_{\tilde{K}}}    % native space of the feature kernel
+\newcommand{\FKc}{\mathcal{F}_{K,c}}          % native space of a cpd kernel modulo polynomials
+% Local subdomain around the evaluation point z (see Section 1.1) and its closure
+\newcommand{\Oz}{\Omega_{\bm{z}}}
+\newcommand{\cOz}{\overline{\Omega_{\bm{z}}}}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{RBF-FD Solver: Feature-Residual Least Squares for RBF-FD}
+\author{Dennis Corraliza}
+\date{Began: 9/2/2026 \\ Updated: 12/10/2026}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+
+\pagebreak
+
+\section{Problem Setting}\label{sec:problem}
+
+Following the standard RBF-FD setting, let $1<p<\infty$ and let $u \in \mathcal{F} := W^{s,p}(\Omega)$ be a solution of a PDE of the form
+\begin{equation}
+	- Lu = -\diver\!\big(A \grad u\big) = f \quad \text{in } \Omega \subset \mathbb{R}^d.
+	\label{eq:PDE}
+\end{equation}
+Throughout this document, we require that $L$ be a self-adjoint elliptic operator of order $k$ and that $f \in W^{s-k,p}(\Omega)$; for second-order operators such as the one in \eqref{eq:PDE}, $k=2$. The coefficient $A \in W^{1,\infty}(\bar{\Omega}; \mathbb{R}^{d \times d})$ is a symmetric, uniformly positive definite (possibly anisotropic) tensor field, i.e.,
+\begin{equation}
+	\zeta_1 |\eta|^2 \le A(\bm{x})\, \eta \cdot \eta \le \zeta_2 |\eta|^2 \quad \text{for all } \eta \in \mathbb{R}^d \text{ and a.e.\ } \bm{x} \in \Omega, \qquad 0 < \zeta_1 \le \zeta_2.
+	\label{eq:ellipticity}
+\end{equation}
+For simplicity, we assume that $\Omega$ is a bounded domain with $C^{1,1}$ boundary, partitioned as $\partial \Omega = \Gamma_D \cup \Gamma_N$ with $\Gamma_D \cap \Gamma_N = \emptyset$. The problem is subject to the Dirichlet and Neumann boundary conditions
+\begin{align}
+  u &= g_D \quad \text{on } \Gamma_D, \label{eq:dirichlet-bc}\\
+  \bm{n} \cdot A \grad u &= g_N \quad \text{on } \Gamma_N, \label{eq:neumann-bc}
+\end{align}
+where $\bm{n}$ is the outward unit normal, $g_D \in W^{s-1/p,p}(\partial \Omega)$ and $g_N \in W^{s-1-1/p,p}(\partial \Omega)$. By the Agmon--Douglis--Nirenberg theorem~\cite{Agmon}, $u$ satisfies the estimate
+\begin{equation}
+\|u\|_{W^{s,p}(\Omega)} \leq C\left(\|Lu\|_{W^{s-2,p}(\Omega)} + \|g_D\|_{W^{s-1/p,p}(\partial\Omega)} + \|g_N\|_{W^{s-1-1/p,p}(\partial\Omega)} + \|u\|_{L^p(\Omega)} \right).
+\label{eq:ADN}
+\end{equation}
+% REVIEW: (i) ADN regularity of order s > 2 needs a smoother boundary than C^{1,1} (roughly C^{s-1,1}).
+% (ii) For mixed problems the estimate requires Gamma_D and Gamma_N to be separated (e.g. unions of
+% connected components of the boundary); otherwise regularity is lost where they meet.
+In the Hilbert-space case $p=2$, with $H^s := W^{s,2}$, this estimate reads
+\begin{equation*}
+\|u\|_{H^s(\Omega)} \leq C\left(\|Lu\|_{H^{s-2}(\Omega)} + \|g_D\|_{H^{s-\frac{1}{2}}(\partial\Omega)} + \|g_N\|_{H^{s-\frac{3}{2}}(\partial\Omega)} + \|u\|_{L^2(\Omega)} \right).
+\end{equation*}
+To study cases in which $(Lu)(\bm{x})$ is known pointwise, we need $Lu \in W^{s-k,p}(\Omega)$ to be continuous. By Morrey's embedding theorem, this holds if $s > k + \frac{d}{p}$, since then
+\begin{equation}
+	W^{s-k,p}(\Omega) \hookrightarrow C^{\mu,\gamma}(\Omega) \hookrightarrow C^{0}(\Omega), \quad \text{with } \mu := \left\lfloor s-k-\frac{d}{p} \right\rfloor, \ \gamma := s-k-\mu-\frac{d}{p}.
+	\label{eq:morrey}
+\end{equation}
+For $p=2$ and $k=2$, this condition becomes $s > 2 + \frac{d}{2}$. Then, for an operator $L: H^{s}(\Omega) \rightarrow H^{s-2}(\Omega)$, point evaluations of $Lu$ are bounded linear functionals on $H^s(\Omega)$.
+
+\pagebreak
+
+\subsection{Local Problem Setting}\label{sec:local_setting}
+
+RBF-FD discretizes \eqref{eq:PDE} pointwise: at each evaluation point $\bm{z} \in \Omega$, the operator $L$ is approximated by a weighted sum of the values of $u$ at a small set of nearby nodes, the \emph{stencil} $X = \{\bm{x}_1, \dots, \bm{x}_n\} \subset \overline{\Omega}$, which is selected from the global set of discretization nodes and may contain boundary nodes. We measure the size of the stencil by the \emph{stencil size}
+\begin{equation}
+	h_{\bm{z},X} := \max_{1 \le i \le n} \| \bm{z} - \bm{x}_i \|_2 .
+	\label{eq:stencil_size}
+\end{equation}
+Since the approximation at $\bm{z}$ only involves the values of $u$ near $\bm{z}$, we analyze it on a local subdomain.
+\begin{definition}[Local subdomain]\label{def:local_subdomain}
+Let $\bm{z} \in \Omega$ with stencil $X$. A \emph{local subdomain} for $(\bm{z}, X)$ is a bounded Lipschitz domain $\Oz \subseteq \Omega$ such that $\bm{z} \in \Oz$ and the line segments joining $\bm{z}$ to the stencil nodes lie in its closure, i.e., $[\bm{z}, \bm{x}_i] \subset \cOz$ for $i = 1, \dots, n$; in particular, $X \subset \cOz$.
+\end{definition}
+\noindent For an interior stencil, the natural choice is a ball $\Oz := B(\bm{z}, R_{\bm{z}}) \subseteq \Omega$ with radius $R_{\bm{z}} \ge h_{\bm{z},X}$, e.g., $R_{\bm{z}} = h_{\bm{z},X}$. Near the boundary, one can take $\Oz := \Omega \cap B(\bm{z}, R_{\bm{z}})$, which satisfies Definition~\ref{def:local_subdomain} whenever this intersection is convex (e.g., if $\Omega$ is convex). Near a re-entrant part of the boundary of a non-convex domain, a segment $[\bm{z}, \bm{x}_i]$ may leave $\overline{\Omega}$; then no local subdomain exists for this stencil, and the stencil has to be modified. With $R_{\bm{z}}$ proportional to $h_{\bm{z},X}$, the size of $\Oz$ is governed by the stencil size rather than by the diameter of $\Omega$.
+
+Let $u \in W^{s,p}(\Omega)$ solve \eqref{eq:PDE} with the boundary conditions \eqref{eq:dirichlet-bc}--\eqref{eq:neumann-bc}, and let $u_{\bm{z}} := u|_{\Oz}$. Restriction is bounded, $\| u_{\bm{z}} \|_{W^{s,p}(\Oz)} \le \| u \|_{W^{s,p}(\Omega)}$, so $u_{\bm{z}} \in W^{s,p}(\Oz)$, and $u_{\bm{z}}$ solves the \emph{local problem}
+\begin{equation}
+	-L u_{\bm{z}} = f \quad \text{in } \Oz, \qquad u_{\bm{z}} = g_D \quad \text{on } \Gamma_D \cap \partial \Oz, \qquad \bm{n} \cdot A \grad u_{\bm{z}} = g_N \quad \text{on } \Gamma_N \cap \partial \Oz.
+	\label{eq:local_PDE}
+\end{equation}
+No condition is imposed on the artificial boundary $\partial \Oz \setminus \partial \Omega$: the local problem is not solved on its own, but describes the restriction of the global solution, whose regularity follows from the global estimate \eqref{eq:ADN}. It is the setting in which the consistency error of the RBF-FD formula at $\bm{z}$ is analyzed. Since $\Oz$ is a bounded Lipschitz domain, the embedding \eqref{eq:morrey} also holds on $\Oz$, i.e., $W^{s-k,p}(\Oz) \hookrightarrow C^{\mu,\gamma}(\cOz) \hookrightarrow C^0(\cOz)$, with an embedding constant that depends on $\Oz$. Hence point evaluations of $Lu_{\bm{z}}$ at $\bm{z}$ remain bounded. In Section~\ref{sec:functional}, we use this fact to define error functionals $\xi_{z} \in \bigl(H^{s}(\Oz)\bigr)^*$ for discrete approximations of $L$ at $\bm{z}$; by the Riesz representation theorem, each such functional has a representer $r_{z} \in H^{s}(\Oz)$ with $\xi_{z} (u) = \left\langle u , r_{z} \right\rangle_{H^{s}(\Oz)}$ and $\| \xi_{z} \|_{(H^{s}(\Oz))^*} = \| r_{z} \|_{H^{s}(\Oz)}$.
+
+From Section~\ref{sec:functional} on, all function spaces are taken over $\Oz$, and we write $u$ for $u_{\bm{z}}$ when no confusion can arise. The only exception is Section~\ref{sec:prior}, which reviews global methods and is formulated on $\Omega$.
+
+\pagebreak
+
+\section{Functional-Analytic Framework}\label{sec:functional}
+
+We now examine the functional-analytic structure that governs the RBF-FD method at a fixed evaluation point $\bm{z}$. As described in Section~\ref{sec:local_setting}, all spaces are taken over the local subdomain $\Oz$. Let $W^{s,p}(\Oz)$ be the local solution space, which contains the restriction $u_{\bm{z}}$ of the solution, with $s$ large enough that its elements are pointwise bounded. Later we restrict to the Hilbert-space case $p=2$; the space $H^s(\Oz) = W^{s,2}(\Oz)$ is, up to norm equivalence, the native space of suitable symmetric positive definite kernels (see Section~\ref{sec:DLS-prior} and Assumption~\ref{assump:kernel}). Let $L:W^{s,p}(\Oz) \rightarrow W^{s-k,p}(\Oz)$ be a bounded linear operator and, for $n \in \mathbb{N}$, let $\theta_1, \dots, \theta_n \in \mathcal{L}\bigl(W^{s,p}(\Oz), W^{s-k,p}(\Oz)\bigr)$ be bounded linear maps.
+
+\begin{definition}[Discrete differential operator]\label{def:Lw}
+The discrete differential operator $L_w:W^{s,p}(\Oz) \rightarrow W^{s-k,p}(\Oz)$ is defined by
+\[
+	L_w u := \sum_{i=1}^n \theta_i(u).
+\]
+\end{definition}
+\noindent This operator is linear and, by the triangle inequality, bounded:
+\begin{equation*}
+	\| L_w u \|_{W^{s-k,p}(\Oz)} \le \Bigl( \sum_{i=1}^n \| \theta_i \|_{\mathcal{L}(W^{s,p}(\Oz), W^{s-k,p}(\Oz))} \Bigr) \| u \|_{W^{s,p}(\Oz)}.
+\end{equation*}
+If the maps carry weights, $\theta_i = w_i \tilde{\theta}_i$ with $\bm{w} = (w_1, \dots, w_n)^T \in \mathbb{R}^n$ (as in Section~\ref{sec:pointwise}), the Cauchy--Schwarz inequality refines this bound to
+\begin{equation*}
+	\| L_w u \|_{W^{s-k,p}(\Oz)} \le \| \bm{w} \|_{\ell^2} \Bigl( \sum_{i=1}^n \| \tilde{\theta}_i \|^2_{\mathcal{L}(W^{s,p}(\Oz), W^{s-k,p}(\Oz))} \Bigr)^{1/2} \| u \|_{W^{s,p}(\Oz)}.
+\end{equation*}
+The goal is for $L_w$ to approximate $L$. We further assume that there is a finite-dimensional linear subspace $\mathcal{V}_h(\Oz) \subseteq W^{s,p}(\Oz)$ on which $L_w$ reproduces $L$ exactly, i.e., $Lu = L_w u$ for all $u \in \mathcal{V}_h(\Oz)$. We define the error operator $\xi_{w} \in \mathcal{L}\bigl(W^{s,p}(\Oz), W^{s-k,p}(\Oz)\bigr)$ by
+\begin{equation*}
+	\xi_{w}(u) := Lu - L_w u .
+\end{equation*}
+Since $L$ and $L_w$ are linear and bounded, so is $\xi_w$; moreover, $\xi_w$ vanishes on $\mathcal{V}_h(\Oz)$.
+
+To obtain scalar error functionals, let $p'$ denote the conjugate exponent of $p$, i.e., $\frac{1}{p} + \frac{1}{p'} = 1$. For $g = (g_\alpha)_{|\alpha| \le s-k}$ with $g_\alpha \in L^{p'}(\Oz)$, define the linear functional $l_g$ on $W^{s-k,p}(\Oz)$ and the norm of $g$ by
+\begin{equation*}
+	l_g(v) := \sum_{|\alpha| \le s-k} \int_{\Oz} D^\alpha v \, g_\alpha \, d\bm{x}, \qquad \| g \|_{L^{p'}(\Oz)} := \Bigl( \sum_{|\alpha| \le s-k} \| g_\alpha \|_{L^{p'}(\Oz)}^{p'} \Bigr)^{1/p'}.
+\end{equation*}
+With $\| v \|_{W^{s-k,p}(\Oz)} = \bigl( \sum_{|\alpha| \le s-k} \| D^\alpha v \|_{L^p(\Oz)}^p \bigr)^{1/p}$, H\"{o}lder's inequality (applied first to the integrals and then to the finite sum over $\alpha$) gives
+\begin{equation*}
+	|l_g(v)| \le \| v \|_{W^{s-k,p}(\Oz)} \| g \|_{L^{p'}(\Oz)}.
+\end{equation*}
+Set $\xi_{w,g} := l_g \circ \xi_{w}$. It is linear, and for every $u \in W^{s,p}(\Oz)$,
+\begin{align*}
+	|\xi_{w,g}(u)| &\le \| \xi_{w}(u) \|_{W^{s-k,p}(\Oz)} \| g \|_{L^{p'}(\Oz)}\\
+	&\le \| \xi_{w} \|_{\mathcal{L}(W^{s,p}, W^{s-k,p})} \| g \|_{L^{p'}(\Oz)} \| u \|_{W^{s,p}(\Oz)}.
+\end{align*}
+Hence $\xi_{w,g}$ is a bounded linear functional, $\xi_{w,g} \in \bigl(W^{s,p}(\Oz)\bigr)^*$. If, furthermore, $p=2$, so that $W^{s,p}(\Oz)=H^s(\Oz)$, the Riesz representation theorem gives a unique $r_{w,g} \in H^s(\Oz)$ such that $\xi_{w,g}(u) = \left\langle u, r_{w,g} \right\rangle_{H^s(\Oz)}$ for all $u \in H^s(\Oz)$. Moreover, by the Cauchy--Schwarz inequality, with equality for $u = r_{w,g}$,
+\begin{align*}
+	\| \xi_{w,g} \|_{(H^s(\Oz))^*} &= \sup_{\substack{u \in H^s(\Oz) \\ \| u \|_{H^s(\Oz)} \le 1}} |\xi_{w,g}(u)| \\
+	&= \sup_{\substack{u \in H^s(\Oz) \\ u \ne 0}} \frac{|\xi_{w,g}(u)|}{\| u \|_{H^s(\Oz)}} \\
+	&= \sup_{\substack{u \in H^s(\Oz) \\ u \ne 0}} \frac{|\left\langle u, r_{w,g} \right\rangle_{H^s(\Oz)}|}{\| u \|_{H^s(\Oz)}} = \| r_{w,g} \|_{H^s(\Oz)}.
+\end{align*}
+
+\subsection{Pointwise Evaluation}\label{sec:pointwise}
+
+Suppose $s > k + \frac{d}{p}$. By the embedding \eqref{eq:morrey} on $\Oz$ (Section~\ref{sec:local_setting}), $W^{s-k,p}(\Oz) \hookrightarrow C^{0}(\cOz)$, so point evaluation at $\bm{z} \in \Oz$ is a bounded functional $\delta_{\bm{z}} \in \left(W^{s-k,p}(\Oz) \right)^*$. We define the pointwise error functional
+\begin{equation}
+	\xi_{w,z} (u) := \delta_{\bm{z}} \left( \xi_{w} (u) \right) = \xi_{w}(u)(\bm{z}).
+	\label{eq:pointwise_functional}
+\end{equation}
+Since $\xi_{w}$ is bounded, $\xi_{w,z} \in \bigl(W^{s,p}(\Oz)\bigr)^*$. Furthermore, in the Hilbert-space case $p=2$, there exists a unique representer $r_{w,z} \in H^s(\Oz)$ such that $\xi_{w,z}(u) = \left\langle u, r_{w,z} \right\rangle_{H^s(\Oz)}$ for all $u \in H^s(\Oz)$, and
+\begin{align*}
+	\| \xi_{w,z} \|_{(H^s(\Oz))^*} &= \sup_{\substack{u \in H^s(\Oz) \\ \| u \|_{H^s(\Oz)} \le 1}} |\xi_{w,z}(u)| \\
+	&= \sup_{\substack{u \in H^s(\Oz) \\ u \ne 0}} \frac{|\xi_{w,z}(u)|}{\| u \|_{H^s(\Oz)}} \\
+	&= \sup_{\substack{u \in H^s(\Oz) \\ u \ne 0}} \frac{|\left\langle u, r_{w,z} \right\rangle_{H^s(\Oz)}|}{\| u \|_{H^s(\Oz)}} = \| r_{w,z} \|_{H^s(\Oz)}.
+\end{align*}
+In RBF-FD, the maps $\theta_i$ are chosen such that $\delta_{\bm{z}} \circ \theta_{i} = w_{i,z} \delta_{\bm{x}_i}$, where $\bm{x}_1, \dots, \bm{x}_n \in \cOz$ are the stencil nodes and $w_{1,z}, \dots, w_{n,z} \in \mathbb{R}$ are weights. Then $\xi_{w,z}$ takes the concrete form
+\begin{align*}
+	\xi_{w,z}(u) &= Lu(\bm{z}) - \sum_{i=1}^n (\delta_{\bm{z}} \circ\theta_i)(u)\\
+	&= Lu(\bm{z}) - \sum_{i=1}^n w_{i,z}\, u(\bm{x}_i)\\
+	&= Lu(\bm{z}) - L_w u(\bm{z}), \qquad \text{with } L_w u(\bm{z}) = \sum_{i=1}^n w_{i,z}\, u(\bm{x}_i).
+\end{align*}
+Throughout the rest of the document (except for the review of global methods in Section~\ref{sec:prior}), we work in the Hilbert space $H^s(\Oz)$ with $s > k+d/2$, so that these point evaluations are bounded.
+
+\pagebreak
+
+\section{RBF-FD Method}\label{sec:rbffd}
+
+\subsection{Local Approximation Setup}\label{sec:local}
+To approximate the operator $L$ at a point $\bm{z} \in \Omega \subset \mathbb{R}^d$, we approximate $u$ by a function $\hat{u}$ on the local subdomain $\Oz$ of Definition~\ref{def:local_subdomain}, so that $Lu(\bm{z}) \approx L\hat{u}(\bm{z})$. Let $X = \left\{ \bm{x}_1, \dots, \bm{x}_n \right\} \subset \cOz$ be the set of stencil nodes around $\bm{z}$. Since we need continuous point evaluations of functions as well as of their derivatives, we work in a \emph{reproducing kernel Hilbert space} (RKHS) of functions on $\Oz$, $\FK := \FK(\Oz)$, equipped with its unique reproducing kernel $K$. For a point $\bm{y}$ and point sets $X$ and $Y = \{\bm{y}_1, \dots, \bm{y}_m\}$, we use the notation
+\begin{align*}
+	K(\bm{y},X) &:= \left[K(\bm{y}, \bm{x}_1), \dots, K(\bm{y}, \bm{x}_n) \right] \in \mathbb{R}^{1 \times n},\\
+	K(X,\bm{y}) &:= \left[K(\bm{x}_1, \bm{y}), \dots, K(\bm{x}_n, \bm{y}) \right]^T \in \mathbb{R}^n,\\
+	K(X,Y) &:= [K(\bm{x}_i, \bm{y}_j)]_{i,j} \in \mathbb{R}^{n \times m},
+\end{align*}
+and we abbreviate $K_{XX} := K(X,X)$, $K_{XY} := K(X,Y)$ and $K_{YX} := K(Y,X) = K_{XY}^T$; the second point set $Y$ is used from Section~\ref{sec:prior} onward. If $K$ is a (strictly) positive definite (pd) kernel and the nodes in $X$ are distinct, then $K_{XX}$ is a symmetric positive definite matrix, hence invertible and orthogonally diagonalizable. By the reproducing property, $v(\bm{x})= \left \langle v, K(\cdot,\bm{x}) \right \rangle_{\FK}$ for all $v \in \FK$.
+
+Native spaces localize. For a set $D \subseteq \overline{\Omega}$, let $\FK(D)$ denote the RKHS of the restriction of $K$ to $D \times D$. By the restriction theorem for reproducing kernels \cite[Section~10.7]{Wendland2005}, $\FK(\Oz) = \{ f|_{\Oz} : f \in \FK(\Omega) \}$, and for all $f \in \FK(\Omega)$,
+\begin{equation}
+	\| f|_{\Oz} \|_{\FK(\Oz)} = \min \bigl\{ \| g \|_{\FK(\Omega)} : g \in \FK(\Omega), \ g|_{\Oz} = f|_{\Oz} \bigr\} \le \| f \|_{\FK(\Omega)}.
+	\label{eq:restriction}
+\end{equation}
+Hence every error bound in terms of $\| u \|_{\FK(\Oz)}$ implies the same bound in terms of $\| u \|_{\FK(\Omega)}$. Moreover, since $K$ is continuous, every element of $\FK(\Oz)$ extends uniquely to a continuous function on $\cOz$, so point evaluations at stencil nodes on $\partial \Oz$ are well defined. For cpd kernels, the analogous statements hold for the semi-norms of Section~\ref{sec:cpd_error} \cite[Section~10.7]{Wendland2005}. Accordingly, $\FK$ always denotes $\FK(\Oz)$ in Sections~\ref{sec:rbffd}, \ref{sec:FRLS} and~\ref{sec:FRRLS}.
+
+Additionally, for a node set $X \subset \overline{D}$ in a domain $D$, we define the \emph{fill distance} of $X$ in $D$ as
+\begin{equation}
+	h_{X,D} := \sup_{\bm{x} \in D} \min_{\bm{x}_j \in X} \| \bm{x} - \bm{x}_j \|_{2},
+\end{equation}
+its \emph{separation distance} as
+\begin{equation}
+	q_X := \frac{1}{2} \min_{\substack{\bm{x}_i, \bm{x}_j \in X \\ \bm{x}_i \neq \bm{x}_j}} \| \bm{x}_i - \bm{x}_j \|_{2},
+\end{equation}
+and its \emph{mesh ratio} as $\sigma_{X,D} := h_{X,D} / q_X$; these quantities are defined analogously for other point sets, such as $Y$. We write $h_X := h_{X,D}$ and $\sigma_X := \sigma_{X,D}$ when the domain is clear from the context: $D = \Oz$ for the stencil and for the local centers $Y$ of Sections~\ref{sec:FRLS} and~\ref{sec:FRRLS}, and $D = \Omega$ for the global point sets of Section~\ref{sec:prior}. For a stencil, the local choice is essential: $h_{X,\Omega}$ is of the order of the diameter of $\Omega$, regardless of how the stencil is chosen. The stencil size $h_{\bm{z},X}$ was defined in \eqref{eq:stencil_size}.
+
+Furthermore, we let $V := \operatorname{span}\{K(\cdot,\bm{x}): \bm{x} \in \cOz\} \subseteq \FK$, which is dense in $\FK$, i.e., $\overline{V}^{\| \cdot \|_{\FK}}=\FK$. We then define the finite-dimensional subspace $V_h := \operatorname{span}\{K(\cdot,\bm{x}): \bm{x} \in X\}$ of $V$. For functions in $V_h$,
+\begin{equation*}
+	\| v \|_{\FK}^2 = \bm{c}^T K_{XX} \bm{c}, \qquad \text{where } v=\sum_{i=1}^n c_i K(\cdot, \bm{x}_i).
+\end{equation*}
+Using this subspace, we approximate the solution $u$ of \eqref{eq:PDE} locally by a function $\hat{u} \in V_h$ of the form
+\begin{equation}
+	\hat{u}(\bm{x}) = \sum_{i=1}^n \lambda_i K(\bm{x}, \bm{x}_i) = K(\bm{x}, X) \bm{\lambda}
+\end{equation}
+that interpolates $u$ on the stencil, i.e., $\hat{u}(\bm{x}_i) = u(\bm{x}_i)$ for $i = 1, \dots, n$. This leads to the linear system $K_{XX} \bm{\lambda} = \bm{u}(X)$, where $\bm{u}(X) := [ u(\bm{x}_1), \dots, u(\bm{x}_n) ]^T$. Solving for $\bm{\lambda}$, we obtain
+\begin{equation*}
+	\hat{u}(\bm{x}) = \sum_{i=1}^n \bigl(K_{XX}^{-1} \bm{u}(X)\bigr)_i \, K(\bm{x},\bm{x}_i) = K(\bm{x},X) K_{XX}^{-1} \bm{u}(X).
+\end{equation*}
+Applying $L$ (which acts on the first argument of each $K(\cdot,\bm{x}_i)$) and evaluating at $\bm{z}$, we obtain the approximation of $Lu$ at $\bm{z}$:
+\begin{equation}
+	Lu (\bm{z}) \approx L \hat{u} (\bm{z}) = L_z K(\bm{z},X) \bm{\lambda} = L_z K(\bm{z},X) K_{XX}^{-1} \bm{u}(X) =: \bigl(\bm{w}_z^{L, X}\bigr)^T \bm{u}(X) = L_w u(\bm{z}),
+	\label{eq:rbffd_approx}
+\end{equation}
+where $L_z$ acts on the argument $\bm{z}$ and the weights form a column vector $\bm{w}_z^{L, X} \in \mathbb{R}^n$. Thus, approximating the operator reduces to a local linear solve for the weights: transposing the definition of $\bm{w}_z^{L,X}$ gives
+\begin{equation}
+	K_{XX}^T \bm{w}_z^{L, X} = L_z K(X,\bm{z}).
+	\label{eq:pd_local}
+\end{equation}
+The method of undetermined coefficients on the basis $\{K(\cdot,\bm{x}_i)\}_{i=1}^n$ gives the same weights: requiring exactness on each basis function, i.e., $\sum_{i=1}^n w_i \, K(\bm{x}_j, \bm{x}_i) = L_z K(\bm{x}_j, \bm{z})$ for $j = 1, \dots, n$, yields exactly the system \eqref{eq:pd_local}. Finally, we let the basis of $V_h$ consist of radial basis functions, $K(\cdot, \bm{x}_i):=\varphi(\| \cdot - \bm{x}_i \|_2)$, with a radial function $\varphi:[0,\infty) \rightarrow \mathbb{R}$ and the stencil nodes $X \subset \cOz$ introduced above. This completes the definition of the radial basis function-generated finite difference (RBF-FD) method.
+
+\begin{remark}\label{rem:interp}
+For $\bm{x} \in \Oz$, let $w_{i,\bm{x}} := \bigl( \bm{w}^{L,X}_{\bm{x}} \bigr)_i$ be the weights computed with the fixed stencil $X$. Then $L_w u(\bm{x}) = \sum_{i=1}^n w_{i,\bm{x}} \, u(\bm{x}_i) = L\hat{u}(\bm{x})$ for all $\bm{x} \in \Oz$; that is, $L_w = L \circ I_X$ on $\Oz$, where $I_X u := \hat{u}$ is the interpolation operator. If $u \in V_h$, then $I_X u = u$ and hence $L_w u = Lu$; thus, $V_h$ plays the role of the exactness space $\mathcal{V}_h(\Oz)$ of Section~\ref{sec:functional}.
+\end{remark}
+
+\subsubsection{PD Consistency Error Analysis and Local System Derivation}\label{sec:pd_error}
+
+We now construct the error estimate for the local RBF-FD weights. Let $u \in H^s(\Oz) \hookrightarrow \FK$, so that $Lu \in H^{s-k}(\Oz)$ with $s > k + d/2$, and let $\bm{w}_z \in \mathbb{R}^n$. By the reproducing property,
+\begin{align*}
+	(Lu)(\bm{z}) &= \left\langle u, L_z K(\cdot, \bm{z}) \right\rangle_{\FK},\\
+	\bm{w}^T_z \bm{u}(X) &= \left\langle u, \bm{w}^T_z K(X,\cdot) \right\rangle_{\FK} = L_w u(\bm{z}),\\
+	\xi_{w,z}(u) &:= Lu(\bm{z}) - L_w u(\bm{z}).
+\end{align*}
+Hence, $\delta_{\bm{z}} \circ L$ is a bounded linear functional on $\FK$ (whenever $L_z K(\cdot,\bm{z}) \in \FK$), and so is $\xi_{w,z}$. By the Riesz representation theorem, $\xi_{w,z}(u) = \left \langle u, r_{w,z} \right \rangle_{\FK}$, where
+\begin{align*}
+	\xi_{w,z}(u) &= Lu(\bm{z}) - \sum_{i=1}^n w_{i,z}\, u(\bm{x}_i)\\
+	&= \left\langle u, L_z K(\cdot, \bm{z}) \right\rangle_{\FK} - \sum_{i=1}^n w_{i,z} \left\langle u, K(\cdot, \bm{x}_i) \right\rangle_{\FK}\\
+	&= \Bigl\langle u, \, L_z K(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} K(\cdot, \bm{x}_i) \Bigr\rangle_{\FK}.
+\end{align*}
+Thus, the Riesz representer of the error functional is obtained by applying the error operator to the kernel:
+\begin{equation}
+	r_{w,z} = \xi_w K(\cdot, \bm{z}) = L_z K(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} K(\cdot, \bm{x}_i) = L_z K(\cdot, \bm{z}) - \bm{w}^T_z K(X,\cdot).
+	\label{eq:pd_representer}
+\end{equation}
+By construction, $\| \xi_{w,z} \|_{\FK^*} = \|r_{w,z}\|_{\FK}$. According to \cite{Davydov2025}, the functional is continuous on $\FK$ if $L_zK(\cdot,\bm{z}) \in \FK$. Consequently, for every weight vector $\bm{w}_z$,
+\begin{equation}
+	|\xi_{w,z}(u)| \le \| r_{w,z} \|_{\FK} \, \| u \|_{\FK}.
+	\label{eq:pd_cs}
+\end{equation}
+To find the best weights, we expand the squared norm of the representer:
+\begin{align*}
+	\|r_{w,z}\|_{\FK}^2 &= \left\langle r_{w,z}, r_{w,z} \right\rangle_{\FK}\\
+	&= \left\langle L_z K(\cdot, \bm{z}) - \bm{w}^T_{z} K(X,\cdot), \, L_z K(\cdot, \bm{z}) - \bm{w}^T_{z} K(X,\cdot) \right\rangle_{\FK}\\
+	&= \left\langle L_z K(\cdot, \bm{z}), L_z K(\cdot, \bm{z}) \right\rangle_{\FK} - 2 \left\langle L_z K(\cdot, \bm{z}) , \bm{w}^T_{z} K(X,\cdot) \right\rangle_{\FK} + \left\langle \bm{w}^T_{z} K(X,\cdot), \bm{w}^T_{z} K(X,\cdot) \right\rangle_{\FK}\\
+	&= \left. L_x L_y K(\bm{x},\bm{y}) \right|_{\bm{x}=\bm{y}=\bm{z}} - 2 \bm{w}_z^T L_z K(X,\bm{z}) + \bm{w}_z^T K_{XX}\bm{w}_z.
+\end{align*}
+This is a quadratic function of $\bm{w}_z$; setting its gradient, $2K_{XX}\bm{w}_z - 2L_zK(X,\bm{z})$, to zero leads to \eqref{eq:pd_local}. Hence, the minimizer $\bm{w}^*_z$ coincides with the RBF-FD weights $\bm{w}_z^{L,X}$, and substituting \eqref{eq:pd_local} yields the following closed form of the minimal representer norm:
+\begin{equation}
+	\|r_{w^*,z}\|_{\FK}^2 = \left. L_x L_y K(\bm{x},\bm{y}) \right|_{\bm{x}=\bm{y}=\bm{z}} - {\bm{w}_z^*}^T K_{XX}\bm{w}^*_z.
+	\label{eq:pd_power_closed}
+\end{equation}
+We define the power function as
+\begin{equation}
+	\mathcal{P}_{K}^2(\bm{z}) := \min_{\bm{w} \in \mathbb{R}^n} \|r_{w,z}\|_{\FK}^2 = \|r_{w^*,z}\|_{\FK}^2.
+	\label{eq:pd_power}
+\end{equation}
+Applying \eqref{eq:pd_cs} with the optimal weights gives an error estimate for functions in $\FK$:
+\begin{equation*}
+	|\xi_{w^*,z}(u)| \le \|r_{w^*,z}\|_{\FK} \, \|u\|_{\FK} = \inf_{\bm{w}\in \mathbb{R}^n} \|r_{w,z}\|_{\FK} \, \|u\|_{\FK} = \mathcal{P}_{K}(\bm{z}) \, \|u\|_{\FK}.
+\end{equation*}
+This is the following result of \cite{Davydov2025}; the derivation above is a sketch of its proof.
+\begin{proposition}[\cite{Davydov2025}]\label{prop:pd}
+Let $L$ be a differential operator of order $k$, let $\bm{z} \in \Omega$ with stencil $X=\{ \bm{x}_1, \dots, \bm{x}_n\}$ and local subdomain $\Oz$ (Definition~\ref{def:local_subdomain}), and let $K$ be a pd kernel on $\cOz$. Assume that
+\begin{enumerate}
+\item $\partial^{\alpha,\beta}K(\bm{z},\bm{z})$ exists for all $|\alpha|, |\beta| \le k$, and
+\item $L_zK(\bm{x}_i,\bm{z})$ exists for all $i=1,\dots,n$.
+\end{enumerate}
+Then, for all $u \in \FK$, the kernel-based numerical differentiation formula satisfies
+\begin{equation}
+\left| \xi_{w^*,z}(u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| \le \mathcal{P}_{K}(\bm{z}) \, \|u\|_{\FK}.
+\end{equation}
+\end{proposition}
+\noindent We note that this route, which generates the weights directly from the minimization of the error representer (rather than assuming the form of the approximant $\hat{u}$ and deriving the weights from it), will be useful in the proposed theory (Section~\ref{sec:FRLS}).
+
+\subsection{Polynomial Augmentation}\label{sec:poly}
+
+For conditionally positive definite (cpd) kernels of order $q$, the interpolant is augmented with polynomials. Let $\{p_1, \dots, p_l\}$ be a basis of $\Pi_{q-1}^d$, the space of $d$-variate polynomials of total degree at most $q-1$, and write $\bm{p} := [p_1, \dots, p_l]^T$ and $\bm{P} := [p_j(\bm{x}_i)]_{i,j} \in \mathbb{R}^{n \times l}$. The augmented interpolant and its moment conditions are
+\begin{align}
+	&\hat{u}(\bm{x}) = \sum_{i=1}^n \lambda_i K(\bm{x}, \bm{x}_i) + \sum_{j=1}^l \alpha_j p_j(\bm{x}), \\
+	&\sum_{i=1}^n \lambda_i p_j(\bm{x}_i) = 0, \qquad j=1,\dots,l.
+\end{align}
+In matrix form, the interpolation conditions $\hat{u}(\bm{x}_i) = u(\bm{x}_i)$ and the moment conditions read
+\begin{equation*}
+	\begin{bmatrix}
+		\bm{u}(X) \\ \bm{0}
+	\end{bmatrix} =
+	\begin{bmatrix}
+		K_{XX} & \bm{P} \\
+		\bm{P}^T & \bm{0}
+	\end{bmatrix}
+	\begin{bmatrix}
+		\bm{\lambda} \\ \bm{\alpha}
+	\end{bmatrix}.
+\end{equation*}
+Hence, we can approximate the operator as follows:
+\begin{equation}
+	(L\hat{u})(\bm{z}) =
+	\begin{bmatrix}
+		L_z K(X, \bm{z}) \\ L\bm{p}(\bm{z})
+	\end{bmatrix}^T
+	\begin{bmatrix}
+		K_{XX} & \bm{P} \\
+		\bm{P}^T & \bm{0}
+	\end{bmatrix}^{-1}
+	\begin{bmatrix}
+		\bm{u}(X) \\ \bm{0}
+	\end{bmatrix} =:
+	\begin{bmatrix}
+		\bm{w}_z \\ \bm{\nu}_z
+	\end{bmatrix}^T
+	\begin{bmatrix}
+		\bm{u}(X) \\ \bm{0}
+	\end{bmatrix} =
+	\bm{w}^T_z \bm{u}(X).
+	\label{eq:operator_approx}
+\end{equation}
+Thus, the weights solve the local augmented operator-reproduction system
+\begin{equation}
+	\begin{bmatrix}
+		L_z K(X, \bm{z}) \\ L\bm{p}(\bm{z})
+	\end{bmatrix} =
+	\begin{bmatrix}
+		K_{XX}^T & \bm{P} \\
+		\bm{P}^T & \bm{0}
+	\end{bmatrix} \begin{bmatrix}
+		\bm{w}_z \\ \bm{\nu}_z
+	\end{bmatrix}.
+	\label{eq:weight_solve}
+\end{equation}
+The polynomial constraints can be viewed as the Lagrange-multiplier conditions of a constrained minimization problem for the weights (Section~\ref{sec:cpd_error}), with multipliers $\bm{\nu}_z$. By \cite{Davydov2020}, given the basis of $V_h$, system \eqref{eq:weight_solve} is solvable, with a uniquely determined weight vector $\bm{w}_z$, if and only if $L\bm{p}(\bm{z}) \in \operatorname{Range}(\bm{P}^T)$; this holds for any node set $X$, even one that is not unisolvent for $\Pi_{q-1}^d$. Additionally, by \cite{Davydov2020}, \eqref{eq:operator_approx} holds if and only if \eqref{eq:weight_solve} holds.
+
+The cpd order $q$ of the kernel generating $V_h$ determines both the polynomial degree $q-1$ and the number of polynomial terms,
+\begin{equation*}
+	l = \dim \Pi_{q-1}^d = \begin{pmatrix} d+q-1 \\ q-1 \end{pmatrix}.
+\end{equation*}
+Table~\ref{tab:rbf-cpd-order} lists common RBFs and their cpd orders.
+\begin{table}[ht]
+    \centering
+    \caption{Common radial basis functions and their minimal cpd order.}
+    \label{tab:rbf-cpd-order}
+    \begin{tabular}{lll}
+        \hline
+        \textbf{RBF} & \textbf{Radial function $\varphi(r)$} &
+        \textbf{cpd order $q$} \\
+        \hline
+        Gaussian & $\exp(-\varepsilon^2 r^2)$ & $0$ \\[2pt]
+        Inverse multiquadric &
+        $(r^2+\varepsilon^2)^{-1/2}$ & $0$ \\[2pt]
+        Multiquadric &
+        $(r^2+\varepsilon^2)^{1/2}$ & $1$ \\[2pt]
+        Linear & $r$ & $1$ \\[2pt]
+        Cubic & $r^3$ & $2$ \\[2pt]
+        Thin-plate spline & $r^2\log r$ & $2$ \\[2pt]
+        Quintic & $r^5$ & $3$ \\[2pt]
+        \hline
+    \end{tabular}
+\end{table}
+
+\noindent As shown in \cite{Bayona2019}, the polynomial augmentation can be of higher degree than the cpd order of the RBF requires; the polynomials then act as a correction term, while the approximation inherits the non-oscillatory behavior of the RBF near the boundary $\partial \Omega$.
+
+\subsubsection{CPD Consistency Error Analysis and Local System Derivation}\label{sec:cpd_error}
+
+A cpd kernel of order $q$ is positive definite only on coefficient vectors that annihilate $\Pi_{q-1}^d$. Correspondingly, its native space carries only a semi-norm, whose null space is $\Pi_{q-1}^d$; the polynomial augmentation accounts for this null space, which the kernel itself does not control. We consider the quotient space $\FKc := \FK / \Pi_{q-1}^d$, with the equivalence relation $u \sim v \iff u-v \in \Pi_{q-1}^d$, and define the semi-norm
+\begin{equation}
+	\left | u \right |_{\FKc} := \| [u] \|_{\FK / \Pi_{q-1}^d}, \qquad [u] \in \FK / \Pi_{q-1}^d.
+\end{equation}
+Thus, $| p |_{\FKc} = 0$ for $p \in \Pi_{q-1}^d$; for a pd kernel ($q=0$, $\Pi_{-1}^d = \{0\}$), $|\cdot|_{\FKc} = \|\cdot\|_{\FK}$. For weights satisfying the polynomial exactness condition $\xi_{w,z}(\Pi_{q-1}^d) = 0$, i.e., $\bm{P}^T\bm{w}_z = L\bm{p}(\bm{z})$, we develop the error estimate as in the pd case:
+\begin{align*}
+	\xi_{w,z}(u) &= Lu(\bm{z}) - \sum_{i=1}^n w_{i,z}\, u(\bm{x}_i)\\
+	&= L_z \left \langle u, \, K(\cdot, \bm{z}) \right \rangle_{\FKc} - \sum_{i=1}^n w_{i,z} \left \langle u, \, K(\cdot, \bm{x}_i) \right \rangle_{\FKc}\\
+	&= \Bigl \langle u, \, L_z K(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} K(\cdot, \bm{x}_i) \Bigr \rangle_{\FKc}\\
+	&= \left \langle u, \, r_{w,z} \right \rangle_{\FKc}.
+\end{align*}
+The main difference between the pd and cpd error estimates is therefore the norm (respectively, semi-norm) in which $r_{w,z}$ is measured. Expanding the squared semi-norm as in the pd case gives
+\begin{align*}
+	| r_{w,z} |_{\FKc}^2 &= \left \langle r_{w,z}, \, r_{w,z} \right \rangle_{\FKc}\\
+	&= \Bigl \langle L_z K(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} K(\cdot, \bm{x}_i), \, L_z K(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} K(\cdot, \bm{x}_i) \Bigr \rangle_{\FKc}\\
+	&= \left. L_x L_y K(\bm{x}, \bm{y}) \right|_{\bm{x}=\bm{y}=\bm{z}} - 2 \sum_{i=1}^n w_{i,z} L_z K(\bm{x}_i, \bm{z}) + \sum_{i,j=1}^n w_{i,z} w_{j,z} K(\bm{x}_i, \bm{x}_j),
+\end{align*}
+and the optimal weights minimize this expression subject to the polynomial constraints:
+\begin{equation*}
+	| r_{w^*,z} |_{\FKc}^2 = \min_{\substack{\bm{w}\in \mathbb{R}^n \\ \xi_{w,z} (\Pi_{q-1}^d) = 0}} | r_{w,z} |_{\FKc}^2.
+\end{equation*}
+Minimizing over $\bm{w} \in \mathbb{R}^n$ subject to the polynomial constraints, with Lagrange multipliers $\bm{\nu}_z$, leads to \eqref{eq:weight_solve}. We define the power function for cpd kernels as
+\begin{equation}
+	\mathcal{P}_{K,c}^2(\bm{z}) := \min_{\substack{\bm{w} \in \mathbb{R}^n \\ \xi_{w,z} \left(\Pi_{q-1}^d \right) = 0}} | r_{w,z} |_{\FKc}^2 = | r_{w^*,z} |_{\FKc}^2.
+\end{equation}
+By the Cauchy--Schwarz inequality, the optimal weights then satisfy the error estimate
+\begin{equation*}
+	|\xi_{w^*,z}(u)| \le | r_{w^*,z} |_{\FKc} \, | u |_{\FKc} = \mathcal{P}_{K,c}(\bm{z}) \, | u |_{\FKc},
+\end{equation*}
+which is the cpd counterpart of Proposition~\ref{prop:pd} given in \cite{Davydov2025}:
+\begin{proposition}[\cite{Davydov2025}]\label{prop:cpd}
+Let $L$ be a differential operator of order $k$, let $\bm{z} \in \Omega$ with stencil $X=\{ \bm{x}_1, \dots, \bm{x}_n\}$ and local subdomain $\Oz$ (Definition~\ref{def:local_subdomain}), and let $K$ be a cpd kernel of order $q$ on $\cOz$. Assume that
+\begin{enumerate}
+\item $\partial^{\alpha,\beta}K(\bm{z},\bm{z})$ exists for all $|\alpha|, |\beta| \le k$,
+\item $L_zK(\bm{x}_i,\bm{z})$ exists for all $i=1,\dots,n$, and
+\item system \eqref{eq:weight_solve} is consistent.
+\end{enumerate}
+Then, for all $u \in \FK$, the kernel-based numerical differentiation formula satisfies
+\begin{equation}
+\left| \xi_{w^*,z}(u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| \le \mathcal{P}_{K,c}(\bm{z}) \, | u |_{\FKc}.
+\end{equation}
+\end{proposition}
+
+\subsection{Growth Function}\label{sec:growth}
+
+To quantify the consistency order, we follow \cite{Davydov2025} and introduce the stencil set
+\begin{align*}
+	S_{\bm{z},X} := \bigcup_{i=1}^n[\bm{z}, \bm{x}_i],
+\end{align*}
+i.e., the union of the line segments joining $\bm{z}$ to the stencil nodes; by Definition~\ref{def:local_subdomain}, $S_{\bm{z},X} \subset \cOz$. For $K: S_{\bm{z},X} \times S_{\bm{z},X} \rightarrow \mathbb{R}$ and $0 < \gamma \le 1$, we define the mixed (two-variable) H\"{o}lder semi-norm
+\begin{align*}
+	|K|_{\bm{z},X,\gamma}:=\sup_{\substack{\bm{x},\bm{y}\in S_{\bm{z},X} \\ \bm{x} \neq \bm{z}, \bm{y} \neq \bm{z}}} \frac{\left| K(\bm{x},\bm{y}) - K(\bm{x},\bm{z}) - K(\bm{z},\bm{y}) + K(\bm{z},\bm{z}) \right|}{\| \bm{x} - \bm{z}\|_2^\gamma \, \| \bm{y} - \bm{z} \|_2^\gamma}.
+\end{align*}
+For $r \in \mathbb{N}$, the higher-order semi-norm is defined by
+\begin{align*}
+	|K|_{\bm{z},X,r+\gamma}:=\frac{1}{(\gamma+1)^2\cdots (\gamma+r)^2} \left( \sum_{|\alpha|=r} \sum_{|\beta|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix}
+\begin{pmatrix}	r \\ \beta \end{pmatrix} |\partial^{\alpha,\beta}K|_{\bm{z},X,\gamma}^2	 \right)^{1/2},
+\end{align*}
+with the multinomial coefficients $\begin{pmatrix}	r \\ \alpha \end{pmatrix} := \frac{r!}{\alpha!}$, where $\alpha! := \alpha_1! \cdots \alpha_d!$.
+The growth function is defined as
+\begin{equation}
+	\rho_{t,L}(\bm{z},X,\mu) := \sup \left \{ Lp(\bm{z}): p\in \Pi_{t}^d, \ | p(\bm{x}_j) | \le \| \bm{x}_j - \bm{z} \|_2^\mu, \ j=1,\dots,n \right \}.
+\end{equation}
+By a duality argument \cite{Davydov2018}, $\rho$ can equivalently be written as
+\begin{align*}
+	\rho_{t,L}(\bm{z},X,\mu) &= \inf{\left \{ \| \bm{w} \|_{1,\mu} : \bm{w} \in \mathbb{R}^n, \ \sum_{j=1}^n w_j\, p(\bm{x}_j) = Lp(\bm{z}) \ \text{for all } p \in \Pi_t^d \right \} }, \\
+	\| \bm{w} \|_{1,\mu} &:= \sum_{j=1}^n |w_j| \, \| \bm{z} - \bm{x}_j \|_{2}^\mu,
+\end{align*}
+i.e., as the smallest weighted $\ell^1$-norm of a formula that is exact on $\Pi_t^d$ (equivalently, $\xi_{w,z}(\Pi_t^d) = 0$). We finally have the following result of \cite{Davydov2025}.
+\begin{theorem}[\cite{Davydov2025}]\label{thm:growth}
+Let $L$ be a differential operator of order $k$, let $\bm{z}\in \Omega$ with stencil $X=\{ \bm{x}_1, \dots, \bm{x}_n \}$ and local subdomain $\Oz$ (Definition~\ref{def:local_subdomain}), so that $S_{\bm{z},X} \subset \cOz$, and let $K$ be a cpd kernel of order $q$ on $\cOz$. Assume that \eqref{eq:weight_solve} is consistent and that, for some $r \ge k$ and $\gamma \in (0,1]$, the kernel $K$ possesses continuous partial derivatives $\partial^{\alpha, \beta}K(\bm{x},\bm{y})$ for all $|\alpha|,|\beta| \le r$ and all $\bm{x},\bm{y} \in S_{\bm{z},X}$, and $|K|_{\bm{z},X,r+\gamma} < \infty$. Let $t \ge \max\{ q-1, r \}$. Then, for $u \in \FK$, the kernel-based numerical differentiation formula satisfies the error bound
+\begin{equation}
+	\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| \le \rho_{t, L}(\bm{z}, X, r+\gamma) \, |K|^{1/2}_{\bm{z},X,r+\gamma} \, | u |_{\FKc}.
+	\label{eq:growth_bound}
+\end{equation}
+\end{theorem}
+\noindent If, in addition, $L$ is homogeneous of order $k$ with constant coefficients (e.g., the Laplacian), the growth function scales with the stencil size \eqref{eq:stencil_size} as $\rho_{t,L}(\bm{z}, X, \mu) = C_\rho h_{\bm{z},X}^{\mu-k}$, where $C_\rho := \rho_{t,L}\bigl(\bm{0}, (X-\bm{z})/h_{\bm{z},X}, \mu\bigr)$ depends only on the shape of the stencil and not on its size. In this case, the error estimate can be expressed in terms of $h_{\bm{z},X}$:
+\begin{equation}
+	\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| \le C_\rho h_{\bm{z},X}^{r+\gamma-k} \, |K|^{1/2}_{\bm{z},X,r+\gamma} \, | u |_{\FKc}.
+	\label{eq:growth_bound_h}
+\end{equation}
+
+\begin{remark}[Localization of the weight solve]\label{rem:localization}
+The weight systems \eqref{eq:pd_local} and \eqref{eq:weight_solve}, and hence the weights and the power functions, only involve the kernel and its derivatives at $\bm{z}$ and at the stencil nodes, i.e., $K_{XX}$, $L_zK(X,\bm{z})$ and $\left. L_x L_y K(\bm{x},\bm{y}) \right|_{\bm{x}=\bm{y}=\bm{z}}$, together with $\bm{P}$ and $L\bm{p}(\bm{z})$ in the cpd case. They are therefore the same whether the native space is taken over $\Oz$ or over $\Omega$. By \eqref{eq:restriction}, Proposition~\ref{prop:pd} gives
+\begin{equation*}
+	|\xi_{w^*,z}(u)| \le \mathcal{P}_{K}(\bm{z}) \, \| u|_{\Oz} \|_{\FK(\Oz)} \le \mathcal{P}_{K}(\bm{z}) \, \| u \|_{\FK(\Omega)} \qquad \text{for all } u \in \FK(\Omega),
+\end{equation*}
+so the local bound depends only on $u$ near $\bm{z}$ and is never weaker than the global one; the same holds for Proposition~\ref{prop:cpd} with the semi-norms of Section~\ref{sec:cpd_error}. Likewise, Theorem~\ref{thm:growth} only uses $K$ on $S_{\bm{z},X} \subset \cOz$. Finally, the constraint $\bm{P}^T\bm{w}_z = L\bm{p}(\bm{z})$ depends only on the space $\Pi_{q-1}^d$ and not on its basis, so the polynomial block may be assembled in the local coordinates $(\bm{x}-\bm{z})/h_{\bm{z},X}$, as is common in practice, without changing $\bm{w}_z$.
+\end{remark}
+
+\pagebreak
+
+\section{Relevant Prior Work}\label{sec:prior}
+
+RBF-FD methods are prone to instabilities that arise at the local (stencil) level and propagate to the global system. For example, using the Gaussian kernel with a small shape parameter $\varepsilon$ (i.e., a large length scale $1/\varepsilon$) makes the kernel nearly flat over the stencil, which causes ill-conditioning of the kernel interpolation matrix. On the other hand, increasing $\varepsilon$ localizes the interpolant, which then loses its ability to capture smooth global behavior. Several methods have been proposed to address these issues; the least-squares approaches most relevant to this work are reviewed below.
+
+\subsection{RBF-FD-LS}
+
+One such method, developed over the past years, is the least-squares RBF-FD method (RBF-FD-LS), in which least squares is incorporated into the global system, e.g., for parabolic equations. Following \cite{Tominec2021}, the global approximation is constructed as
+\begin{align*}
+	u_h (\bm{y}) &:= \sum_{i=1}^n \psi_i(\bm{y})\, u_h(\bm{x}_i) = \bm{w}_0^T \bm{u}_h(X), \\
+	L u_h (\bm{y}) &:= \sum_{i=1}^n L\psi_i(\bm{y})\, u_h(\bm{x}_i) = \bm{w}_L^T \bm{u}_h(X),
+\end{align*}
+where, here, $X$ denotes the global node set and $\psi_i$ are the cardinal functions of the local RBF-FD approximation. We write $D_h (\bm{y},X) := \bm{w}_L^T$ and $E_h(\bm{y},X) := \bm{w}_0^T$. To solve the PDE, the approximation and the PDE data are sampled on a set of evaluation points $Y = \{\bm{y}_1 , \dots, \bm{y}_m \} \subset \Omega$ with $m > n$. This yields a sparse, overdetermined global system:
+\begin{align*}
+	D_h (Y,X)\, \bm{u}_h(X) = F(Y) &\implies \bm{u}_h(X) = D_h^\dagger (Y,X)\, F(Y), \\
+	\bm{u}_h(Y) = E_h(Y,X)\, \bm{u}_h(X) &\implies \bm{u}_h(Y) = E_h(Y,X)\, D_h^\dagger(Y,X)\, F(Y),
+\end{align*}
+where $D_h^\dagger$ denotes the Moore--Penrose pseudoinverse. Note that this method still needs to solve a potentially ill-conditioned local system on each stencil to obtain the weights $\bm{w}_L$.
+
+\subsection{GMLS}
+
+Generalized moving least squares (GMLS) approximates $u$ near $\bm{z}$ by the polynomial that best fits the nodal data in a weighted least-squares sense and then applies the operator to this polynomial. Let $\Pi_m^d$ denote the space of polynomials of degree at most $m$, with dimension $Q=\begin{pmatrix} m+d \\ d \end{pmatrix}$ and basis $\{p_1, \dots, p_Q\}$. The goal is then to solve
+\begin{align*}
+	p^* &= \arg\min_{p \in \Pi_m^d} \sum_{i=1}^n \vartheta_i(\bm{z}) \left| u(\bm{x}_i) - p(\bm{x}_i)  \right|^2\\
+	&= \arg\min_{\bm{c} \in \mathbb{R}^Q} \sum_{i=1}^n \vartheta_i(\bm{z}) \left| u(\bm{x}_i) - [\bm{P}\bm{c}]_i  \right|^2,
+\end{align*}
+where $\bm{P}_{ij} = p_j(\bm{x}_i)$ and $\vartheta_i(\bm{z}) \ge 0$ are the moving (window) weights. Using this minimization, we obtain the GMLS approximation
+\begin{align*}
+	Lu(\bm{z}) \approx Lp^*(\bm{z}) &= \bm{w}(L)^T \bm{u}(X), \quad \text{with} \\
+	\sum_{j=1}^n w_j(L)\, p(\bm{x}_j) &= Lp(\bm{z}) \quad \text{for all } p \in \Pi_m^d.
+\end{align*}
+Hence, in GMLS the least-squares minimization acts on the approximating function rather than on the weights; the linear weights that approximate $L$ at the nodes $X$ are then derived from this fit. Hybrid methods that combine RBF-FD local stencil approximations with GMLS have also been proposed. According to \cite{Jones2023}, RBF-FD attains convergence rates similar to those of GMLS with polynomials of the same degree and, overall, much lower errors. Furthermore, RBF-FD errors have been shown to decrease as the stencil size increases, whereas the same cannot be said of GMLS.
+
+\subsection{Variational Least-Squares Kernel Methods}
+
+Variational least-squares (VLS) methods formulate the approximation as a least-squares minimization of the residuals of the differential equation and its boundary condition. As in \cite{Chen2025}, for the Dirichlet problem ($\Gamma_D = \partial\Omega$) we define
+\begin{align*}
+	u_{VLS}^h:= \arg\min_{v \in V_h} \frac{1}{2} \left( \| Lv - f \|^2_{L^2(\Omega)} + h_X^{-3} \| v - g_D \|^2_{L^2(\partial \Omega)} \right),
+\end{align*}
+whose error estimates are given in terms of the fill distance $h_X$ and the mesh ratio $\sigma_X$ of the (global) set of trial centers $X$ in $\Omega$ (Section~\ref{sec:local}, with $D = \Omega$).
+Since $u_{VLS}^h \in V_h$, it is a linear combination of the kernels $K(\cdot, \bm{x}_i)$ with coefficients $\{c_{VLS,i}\}_{i=1}^{n}$. Hence, the minimization above reduces to a finite-dimensional least-squares problem for the coefficients of $u_{VLS}^h$.
+
+\subsection{Discrete Least-Squares RBF Approximation}\label{sec:DLS-prior}
+
+The discrete least-squares (DLS) theory of \cite{Li2019} concerns the approximation of a function $u$ by an element of $V_h$ obtained from the regularized minimization problem
+\begin{equation}
+	\hat{u}_\tau := \arg\min_{\hat{u}\in V_h} \left( \| \hat{u} - u \|^2_{\ell^2(Y)} + \tau^2 \| \hat{u} \|^2_{\FK(\Omega)} \right),
+	\label{eq:DLS_theory}
+\end{equation}
+where the data are sampled at the points $Y = \{\bm{y}_1, \dots, \bm{y}_m \} \subset \Omega$, the trial space $V_h = \operatorname{span}\{K(\cdot,\bm{x}): \bm{x} \in X\}$ is spanned by kernels centered at a set of trial centers $X \subset \Omega$, and $\tau \ge 0$ is a regularization parameter. In \cite{Li2019}, $X$ and $Y$ are global point sets in $\Omega$, so all fill distances and mesh ratios in this subsection are taken with respect to $D = \Omega$. Assume that the Fourier transform of $K$ satisfies
+\begin{equation}
+	c_K (1+ \| \omega \|_2^2)^{-s} \le \hat{K}(\omega) \le  C_K (1+ \| \omega \|_2^2)^{-s} \qquad \text{for all } \omega \in \mathbb{R}^d,
+	\label{eq:FourB}
+\end{equation}
+for some $s > d/2$ and constants $0 < c_K \le C_K$. Then the native space $\FK(\Omega)$ is norm-equivalent to the Sobolev space $H^{s}(\Omega)$, and we have the following lemma.
+\begin{lemma}[\cite{Li2019}]\label{lemma:DLS}
+	Let $K: \mathbb{R}^d \times \mathbb{R}^d \rightarrow \mathbb{R}$ be a kernel satisfying \eqref{eq:FourB} with smoothness $s > d/2$. Suppose that $\Omega \subset \mathbb{R}^d$ is a bounded Lipschitz domain satisfying an interior cone condition. Let $X$ be a discrete set of trial centers with separation distance $q_X$, and let $Y \subset \Omega$ be another discrete set of collocation points with fill distance $h_Y$. Then there exists a constant $C$ depending on $\Omega$, $K$, $s$ and $\mu$ such that
+	\begin{align*}
+\| \hat{u} \|^2_{H^{\mu}(\Omega)} \le C h_Y^{d-2\mu}\left( \| \hat{u} \|^2_{\ell^2(Y)} + \tau^2 \| \hat{u} \|^2_{H^s(\Omega)} \right) \qquad \text{for all } \hat{u} \in V_h
+	\end{align*}
+	in each of the following cases:
+	\begin{enumerate}
+		\item
+		$\tau \ge h_Y^{s-d/2}$, $0 \le \mu \le s$, and the set $Y$ is sufficiently dense for the sampling inequality to hold;
+		\item
+		$0 \le \tau \le h_Y^{s-d/2}$, $d/2 <  \lfloor \mu \rfloor$, $\mu \le s$, and the set $Y$ is dense enough with respect to $X$ for the following to hold:
+		\begin{align*}
+			C_{\Omega,K,s,\mu}\, h_Y^{d-2\mu} \left( h_Y^{2s-d} - \tau^2 \right)_+ q_X^{-2s+2\mu} \le \frac{1}{2}.
+		\end{align*}
+	\end{enumerate}
+\end{lemma}
+\noindent From this lemma, \cite{Li2019} derives two further estimates, which we use (with modifications) in Section~\ref{sec:FRRLS}:
+\begin{theorem}[\cite{Li2019}]\label{thm:DLS}
+	Suppose that all assumptions of Lemma~\ref{lemma:DLS} hold. Let $\hat{u}_\tau$ be the discrete least-squares solution of \eqref{eq:DLS_theory}, and suppose that $u \in H^s(\Omega)$. Then, for $\mu \le s$,
+	\begin{equation}
+		\| \hat{u}_\tau - u \|_{H^\mu(\Omega)} \le C \left( \sigma_Y^d h_Y^{-\mu} h_X^s + h_Y^{d/2-\mu} \tau + \sigma_X^{s-\mu} h_X^{s-\mu} \right) \| u \|_{H^s(\Omega)}.
+	\end{equation}
+\end{theorem}
+
+\begin{corollary}[\cite{Li2019}]\label{cor:DLS}
+	Let $\hat{u}_{\tau_*}$ be the regularized least-squares solution of \eqref{eq:DLS_theory} with regularization parameter $\tau_* = h_Y^{s-d/2}$. Under the assumptions of Lemma~\ref{lemma:DLS}, there exists a constant $C$ depending on $\Omega$, $K$ and $s$ such that
+	\begin{equation}
+		\| \hat{u}_{\tau_*} - u \|_{L^2(\Omega)} \le C \left( (\sigma_Y^d + \sigma_X^s)h_X^s + h_Y^{s} \right) \| u \|_{H^s(\Omega)}.
+	\end{equation}
+\end{corollary}
+\noindent The corollary follows from Theorem~\ref{thm:DLS} with $\mu = 0$ and $\tau = \tau_*$, since $h_Y^{d/2}\tau_* = h_Y^{s}$.
+
+\pagebreak
+
+\section{Feature-Residual Least Squares}\label{sec:FRLS}
+
+\subsection{Intuition and Setup}
+
+The proposed theory combines the developments of \cite{Davydov2025} with the least-squares ideas of \cite{Li2019} to derive error estimates for both the discrete and the continuous least-squares local differentiation schemes. As stated earlier, the goal is to approximate the solution of \eqref{eq:PDE} through finite-difference schemes on the stencil nodes $X$. Following the structure of \cite{Davydov2025}, we study two versions of the problem, discrete and continuous least squares, and then develop further theory for regularized least squares. Finally, we apply the results of earlier work (Section~\ref{sec:DLS-prior}) for kernels whose Fourier transforms satisfy \eqref{eq:FourB}. As in Section~\ref{sec:rbffd}, all constructions are local: they are carried out on the subdomain $\Oz$ of Definition~\ref{def:local_subdomain}, and all point sets, i.e., the stencil $X$ and the centers $Y$ introduced below, lie in $\cOz$.
+
+The rest of the document is organized as follows. This section introduces the feature-map framework, derives its consistency error, and specializes it to discrete least squares. Section~\ref{sec:algebraic} formulates the discrete least-squares weights algebraically, with polynomial exactness imposed as a constraint. Section~\ref{sec:FRRLS} replaces polynomial exactness by assumptions on the feature map, treats regularized least squares, and compares the least-squares weights with the standard RBF-FD weights.
+
+\subsection{Feature Map Representation}\label{sec:featuremap}
+
+Let $\mathcal{H}$ be a Hilbert space with inner product $\langle \cdot, \cdot \rangle_{\mathcal{H}}$; later, $\mathcal{H}$ will be either $L^2(\Oz)$ or the discrete space $\ell^2(Y)$ of a set of local centers $Y \subset \cOz$, depending on the scenario under consideration. Let $\phi: \cOz \rightarrow \mathcal{H}$ be a map in $C^{r,\gamma}(\cOz;\mathcal{H})$, i.e., its derivatives up to order $r$ exist and those of order $r$ are H\"{o}lder continuous with exponent $\gamma$ with respect to the $\mathcal{H}$-norm. We call this map the \emph{feature-residual map} of the RBF-FD scheme, and we define $V_X := \operatorname{span}\{\phi(\bm{x}_i)\}_{i=1}^n \subseteq \mathcal{H}$.
+\begin{definition}[Feature kernel]\label{def:feature_kernel}
+	The feature kernel $\tilde{K}: \cOz \times \cOz \rightarrow \mathbb{R}$ is defined by $\tilde{K}(\bm{x},\bm{y}) := \langle \phi(\bm{x}), \phi(\bm{y}) \rangle_{\mathcal{H}}$.
+\end{definition}
+\noindent The kernel $\tilde{K}$ is symmetric and positive semidefinite, since $\sum_{i,j} c_i c_j \tilde{K}(\bm{x}_i,\bm{x}_j) = \bigl\| \sum_{i} c_i \phi(\bm{x}_i) \bigr\|_{\mathcal{H}}^2 \ge 0$. By the Moore--Aronszajn theorem, $\tilde{K}$ generates an RKHS of functions on $\cOz$, which we denote by $\FKt$, with inner product $\langle \cdot, \cdot \rangle_{\FKt}$. Furthermore, we have the following.
+\begin{proposition}\label{prop:feature_pd}
+	Let $\phi: \cOz \rightarrow \mathcal{H}$ be a feature map. Then $\tilde{K}(X,X)$ is positive definite if and only if $\{\phi(\bm{x}_i)\}_{i=1}^n$ is a linearly independent set.
+\end{proposition}
+\noindent Indeed, $\bm{c}^T \tilde{K}(X,X) \bm{c} = \bigl\| \sum_{i=1}^n c_i \phi(\bm{x}_i) \bigr\|_{\mathcal{H}}^2$, which vanishes if and only if $\sum_{i=1}^n c_i \phi(\bm{x}_i) = 0$.
+
+\subsection{Consistency Error Derivation through Feature Maps}\label{sec:FR_derivation}
+
+As in standard RBF-FD for \eqref{eq:PDE}, we approximate $L$ at $\bm{z}$ linearly through a set of weights $\{w_{i,z}\}_{i=1}^n$. Using the feature-residual map and its kernel, the consistency error for $u \in \FKt$ can be written as
+\begin{align*}
+	\xi_{w,\tilde{K},z}(u) &= Lu(\bm{z}) - \sum_{i=1}^n w_{i,z}\, u(\bm{x}_i)\\
+	&= L_z \left \langle u, \, \tilde{K}(\cdot, \bm{z}) \right \rangle_{\FKt} - \sum_{i=1}^n w_{i,z} \left \langle u, \, \tilde{K}(\cdot, \bm{x}_i) \right \rangle_{\FKt}\\
+	&= \Bigl \langle u, \, L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i) \Bigr \rangle_{\FKt}\\
+	&= \left \langle u, \, v_{w,\tilde{K},z} \right \rangle_{\FKt},
+\end{align*}
+\begin{comment}
+	&= \left \langle L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i), \, L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i) \right \rangle_{\FKt}\\
+\end{comment}
+with $v_{w,\tilde{K},z} := L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \tilde{K}(\cdot, \bm{x}_i)$. Then, as in the interpolation case, the goal is to minimize the norm of the Riesz representer $v_{w,\tilde{K},z}$. Since $\tilde{K}$ is a kernel, standard interpolation theory applies to obtain error estimates. Before studying the error estimate, we exploit the inner-product structure of the kernel:
+\begin{align*}
+	\| v_{w,\tilde{K},z} \|^2_{\FKt} &= \left \langle v_{w,\tilde{K},z}, v_{w,\tilde{K},z} \right \rangle_{\FKt}\\
+	&= \left. L_x L_y \tilde{K}(\bm{x}, \bm{y}) \right|_{\bm{x}=\bm{y}=\bm{z}} - 2 \sum_{i=1}^n w_{i,z} L_z \tilde{K}(\bm{z}, \bm{x}_i) + \sum_{i,j=1}^n w_{i,z} w_{j,z} \tilde{K}(\bm{x}_i, \bm{x}_j)\\
+	&= \langle L_z \phi(\bm{z}), L_z \phi(\bm{z}) \rangle_{\mathcal{H}} - 2 \sum_{i=1}^n w_{i,z} \langle L_z \phi( \bm{z}), \phi(\bm{x}_i) \rangle_{\mathcal{H}} + \sum_{i,j=1}^n w_{i,z} w_{j,z} \langle \phi(\bm{x}_i), \phi(\bm{x}_j) \rangle_{\mathcal{H}}\\
+	&= \Bigl \langle L_z \phi(\bm{z}) - \sum_{i=1}^n w_{i,z} \phi(\bm{x}_i), \, L_z \phi(\bm{z}) - \sum_{i=1}^n w_{i,z} \phi(\bm{x}_i) \Bigr \rangle_{\mathcal{H}}\\
+	&= \Bigl \| L_z \phi(\bm{z}) - \sum_{i=1}^n w_{i,z} \phi(\bm{x}_i) \Bigr \|^2_{\mathcal{H}}.
+\end{align*}
+Hence, the optimal weights $\bm{w}^*_z$ minimize the feature residual in $\mathcal{H}$, and the minimal norm of the representer is the power function $\mathcal{P}_{\tilde{K}}(\bm{z})$ of the feature kernel at $\bm{z}$:
+\begin{equation}
+	\mathcal{P}_{\tilde{K}}(\bm{z}) := \| v_{w^*,\tilde{K},z} \|_{\FKt} = \min_{\bm{w}\in \mathbb{R}^n} \Bigl \| L_z \phi(\bm{z}) - \sum_{i=1}^n w_{i} \phi(\bm{x}_i) \Bigr \|_{\mathcal{H}}.
+	\label{eq:FR_power}
+\end{equation}
+Solving this least-squares problem leads to the normal equations
+\begin{equation}
+	\left \langle \phi(X), \, \phi(X)^T \right \rangle_{\mathcal{H}} \bm{w}_z^* = \left \langle \phi(X), \, L_z \phi(\bm{z}) \right \rangle_{\mathcal{H}}, \quad \text{i.e.,} \quad \tilde{K}(X,X)\, \bm{w}_z^* = L_z\tilde{K}(X,\bm{z}),
+	\label{eq:FR_normal}
+\end{equation}
+which is the local system \eqref{eq:pd_local} with $K$ replaced by the feature kernel $\tilde{K}$.
+
+\subsection{Consistency Error Analysis for a General Feature Map}\label{sec:FR_general}
+
+Assuming that $\tilde{K}$ is a pd kernel on $\cOz$, we can apply Proposition~\ref{prop:pd} and Theorem~\ref{thm:growth} (with $q = 0$, so that $t \ge r$) to obtain the error estimate
+\begin{align}
+	\left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| &\le \mathcal{P}_{\tilde{K}}(\bm{z}) \, \| u \|_{\FKt}\\
+	&\le \rho_{t, L}(\bm{z}, X, r+\gamma) |\tilde{K}|^{1/2}_{\bm{z},X,r+\gamma} \, \| u \|_{\FKt}.
+\end{align}
+Owing to the inner-product structure of $\tilde{K}$, the mixed semi-norm $|\tilde{K}|_{\bm{z},X,r+\gamma}$ in this estimate simplifies. We first bound the semi-norm of each mixed derivative $\partial^{\alpha,\beta}\tilde{K}$ with $|\alpha| = |\beta| = r$:
+\begin{align*}
+	| \partial^{\alpha,\beta} \tilde{K} |_{\bm{z},X,\gamma} &= \sup \frac{|\partial^{\alpha,\beta}\tilde{K}(\bm{x},\bm{y}) - \partial^{\alpha,\beta}\tilde{K}(\bm{x},\bm{z}) - \partial^{\alpha,\beta}\tilde{K}(\bm{z},\bm{y}) + \partial^{\alpha,\beta}\tilde{K}(\bm{z},\bm{z}) |}{\| \bm{x} - \bm{z} \|_2^\gamma \, \| \bm{y} - \bm{z} \|_2^\gamma} \\
+	&= \sup \frac{1}{\| \bm{x} - \bm{z} \|_2^\gamma \, \| \bm{y} - \bm{z} \|_2^\gamma} \Bigl| \langle \partial^{\alpha}\phi(\bm{x}), \partial^{\beta}\phi(\bm{y}) \rangle_\mathcal{H} - \langle \partial^{\alpha}\phi(\bm{x}), \partial^{\beta}\phi(\bm{z}) \rangle_\mathcal{H} \\
+	&\qquad\qquad - \langle \partial^{\alpha}\phi(\bm{z}), \partial^{\beta}\phi(\bm{y}) \rangle_\mathcal{H} + \langle \partial^{\alpha}\phi(\bm{z}), \partial^{\beta}\phi(\bm{z}) \rangle_\mathcal{H} \Bigr|\\
+	&= \sup \frac{\left| \langle \partial^{\alpha}\phi(\bm{x}) - \partial^{\alpha}\phi(\bm{z}), \, \partial^{\beta}\phi(\bm{y}) - \partial^{\beta}\phi(\bm{z}) \rangle_\mathcal{H} \right|}{\| \bm{x} - \bm{z} \|_2^\gamma \, \| \bm{y} - \bm{z} \|_2^\gamma}\\
+	&\le \sup \frac{\| \partial^{\alpha}\phi(\bm{x}) - \partial^{\alpha}\phi(\bm{z}) \|_\mathcal{H} \, \| \partial^{\beta}\phi(\bm{y}) - \partial^{\beta}\phi(\bm{z}) \|_\mathcal{H}}{\| \bm{x} - \bm{z} \|_2^\gamma \, \| \bm{y} - \bm{z} \|_2^\gamma} \qquad \text{(Cauchy--Schwarz)}\\
+	&= C_{\phi,\alpha,\mathcal{H}} \, C_{\phi,\beta,\mathcal{H}},
+\end{align*}
+where all suprema are taken over $\bm{x},\bm{y} \in S_{\bm{z},X}$ with $\bm{x} \neq \bm{z}$, $\bm{y} \neq \bm{z}$, and
+\begin{equation*}
+	C_{\phi,\alpha,\mathcal{H}} := \sup_{\substack{\bm{x} \in S_{\bm{z},X} \\ \bm{x} \neq \bm{z}}} \frac{\| \partial^{\alpha}\phi(\bm{x}) - \partial^{\alpha}\phi(\bm{z}) \|_\mathcal{H}}{\| \bm{x} - \bm{z} \|_2^\gamma}
+\end{equation*}
+is the H\"{o}lder constant of $\partial^\alpha\phi$ over $\mathcal{H}$ on the stencil set, which is finite since $\phi \in C^{r,\gamma}(\cOz;\mathcal{H})$. This bound separates the summation terms in the mixed semi-norm:
+\begin{align*}
+	| \tilde{K} |_{\bm{z},X,r+\gamma} &= \frac{1}{(\gamma+1)^2\cdots (\gamma+r)^2} \left( \sum_{|\alpha|=r} \sum_{|\beta|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix}
+\begin{pmatrix}	r \\ \beta \end{pmatrix} |\partial^{\alpha,\beta}\tilde{K}|_{\bm{z},X,\gamma}^2	 \right)^{1/2}\\
+	&\le \frac{1}{(\gamma+1)^2\cdots (\gamma+r)^2} \left( \sum_{|\alpha|=r} \sum_{|\beta|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix}
+\begin{pmatrix}	r \\ \beta \end{pmatrix} C^2_{\phi,\alpha,\mathcal{H}} C^2_{\phi,\beta,\mathcal{H}} \right)^{1/2} \\
+	&= \frac{1}{(\gamma+1)^2\cdots (\gamma+r)^2} \sum_{|\alpha|=r} \begin{pmatrix}	r \\ \alpha \end{pmatrix} C^2_{\phi,\alpha,\mathcal{H}} \\
+	&\le\frac{d^r \, C^2_{\phi,r,\mathcal{H}}}{\prod_{j=1}^r(\gamma+j)^2},
+\end{align*}
+where $C_{\phi,r,\mathcal{H}} := \max_{|\alpha|=r}C_{\phi,\alpha,\mathcal{H}}$, and we used $\sum_{|\alpha|=r} \binom{r}{\alpha} = d^r$ (multinomial theorem). Therefore, we can now relate the error estimate to the H\"{o}lder constants of the feature map:
+\begin{equation}
+	\left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| \le \frac{d^{r/2} \, \, C_{\phi,r,\mathcal{H}}}{\prod_{j=1}^r(\gamma+j)} \, \rho_{t, L}(\bm{z}, X, r+\gamma) \, \| u \|_{\FKt}.
+	\label{eq:FRLS_err}
+\end{equation}
+Note that this error estimate relies on polynomial exactness, which enters through the growth function. In Section~\ref{sec:FRRLS}, we replace this condition by other assumptions on the feature map and derive different error estimates.
+
+\subsubsection{Discrete Least Squares}\label{sec:FR_DLS}
+
+Suppose that $\mathcal{H}=\ell^2(Y)$ for a set of local centers $Y = \{\bm{y}_1, \dots, \bm{y}_m\} \subset \cOz$, where $\| v \|^2_{\ell^2(Y)}=\sum_{j=1}^m v(\bm{y}_j)^2$ for $v\in\mathcal{H}$. We also assume that the feature map is given by samples at the centers,
+\begin{align*}
+	\phi(\bm{x}) =
+	\begin{bmatrix}
+		\phi(\bm{x},\bm{y}_1) \\
+		\vdots \\
+		\phi(\bm{x},\bm{y}_m)
+	\end{bmatrix} \in \mathbb{R}^m.
+\end{align*}
+Assume that, for each fixed $\bm{y}_j$, the derivatives of order $r$ of $\phi(\cdot,\bm{y}_j)$ are H\"{o}lder continuous with exponent $\gamma$ and a common constant $C_\phi$, i.e., $|\partial^\alpha\phi(\bm{x},\bm{y}_j) - \partial^\alpha\phi(\bm{z},\bm{y}_j)| \le C_\phi \| \bm{x} - \bm{z} \|_2^\gamma$ for $|\alpha| = r$. Then we can establish the following:
+\begin{align*}
+	C_{\phi,r,\ell^2} &= \max_{|\alpha|=r}\sup_{\substack{\bm{x} \in S_{\bm{z},X} \\ \bm{x} \neq \bm{z}}} \frac{\| \partial^{\alpha}\phi(\bm{x}) - \partial^{\alpha}\phi(\bm{z}) \|_{\ell^2(Y)}}{\| \bm{x} - \bm{z} \|_2^\gamma}\\
+	&= \max_{|\alpha|=r}\sup_{\substack{\bm{x} \in S_{\bm{z},X} \\ \bm{x} \neq \bm{z}}} \frac{\left( \sum_{j=1}^m \bigl(\partial^\alpha\phi(\bm{x},\bm{y}_j) - \partial^\alpha\phi(\bm{z},\bm{y}_j) \bigr)^2 \right)^{1/2}}{\| \bm{x} - \bm{z} \|_2^\gamma}\\
+	&\le \sup_{\substack{\bm{x} \in S_{\bm{z},X} \\ \bm{x} \neq \bm{z}}} \frac{\left( \sum_{j=1}^m \bigl(C_\phi\| \bm{x} - \bm{z} \|_{2}^\gamma \bigr)^2 \right)^{1/2}}{\| \bm{x} - \bm{z} \|_2^\gamma} \qquad \text{(by H\"{o}lder continuity)}\\
+	&= \sqrt{m}\,C_\phi.
+\end{align*}
+Thus, we obtain the following error estimate for discrete least squares (DLS):
+\begin{equation}
+	\left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| \le C_{\phi} \frac{d^{r/2} \sqrt{m}}{\prod_{j=1}^r(\gamma+j)} \, \rho_{t, L}(\bm{z}, X, r+\gamma) \, \| u \|_{\FKt}.
+	\label{eq:FR_DLS_err}
+\end{equation}
+Here, the set of centers $Y$ enters the upper bound explicitly only through the factor $\sqrt{m}$, which which cancels by the norm. Furthermore, the estimate requires the features $\{\phi(\bm{x}_i)\}_{i=1}^n$ to be linearly independent to have unique weights (Proposition~\ref{prop:feature_pd}).
+
+\subsection{Algebraic Results of Discrete Least Squares}\label{sec:algebraic}
+
+The estimates of Section~\ref{sec:FR_general} rely on polynomial exactness. We now formulate the discrete least-squares problem of Section~\ref{sec:FR_DLS} algebraically, with polynomial exactness imposed as a constraint, and identify the functions on which the resulting formula is exact. Throughout this subsection, the features are generated by the kernel itself, $\phi(\bm{x},\bm{y}_j) = K(\bm{x},\bm{y}_j)$ (cf.\ Assumption~\ref{assump:kernel}), so that the Gram matrix of the features is $\bigl[\langle \phi(\bm{x}_i), \phi(\bm{x}_k) \rangle_{\ell^2(Y)}\bigr]_{i,k=1}^n = K_{XY}K_{YX}$.
+
+Let $\{p_j\}_{j=1}^l$ be a basis of $\Pi_{q-1}^d$, the polynomials of total degree at most $q-1$ that augment the radial basis functions (Section~\ref{sec:poly}). We want the weights to reproduce the operator exactly on this basis:
+\begin{align*}
+	Lp_j(\bm{z}) &= \sum_{i=1}^n w_{i,z}\, p_j(\bm{x}_i), \qquad j = 1, \dots, l, \quad \text{i.e.,}\\
+	L\bm{p}(\bm{z}) &= \bm{P}^T \bm{w}_z,
+\end{align*}
+where $\bm{P} := [p_j(\bm{x}_i)]_{i,j} \in \mathbb{R}^{n \times l}$. Using uniform weights on the set of centers $Y$ (the norm of $\ell^2(Y)$) and the residual $\bm{r}(\bm{w}_z) := L_z K(Y,\bm{z}) - K_{YX}\bm{w}_z \in \mathbb{R}^m$, we obtain the constrained least-squares problem
+\begin{equation}
+	\min_{\bm{w}_z \in \mathbb{R}^n} J(\bm{w}_z) := \frac{1}{2}\|\bm{r}(\bm{w}_z)\|_2^2 \qquad \text{subject to } \bm{P}^T \bm{w}_z = L\bm{p}(\bm{z}).
+	\label{eq:constrained_LS}
+\end{equation}
+We solve this problem by defining the Lagrangian
+\begin{align*}
+\mathcal{L}(\bm{w},\bm{\nu})
+&:= J(\bm{w})
++ \left\langle \bm{\nu},\,\bm{P}^{T}\bm{w} - L\bm{p}(\bm{z}) \right\rangle \\
+&= \frac{1}{2}
+\left\langle K_{YX}\bm{w},\,K_{YX}\bm{w} \right\rangle
+- \left\langle K_{YX}\bm{w},\,L_z K(Y, \bm{z}) \right\rangle
++ \frac{1}{2}
+\left\langle L_z K(Y,\bm{z}),\,L_z K(Y,\bm{z}) \right\rangle \\
+&\qquad
++ \left\langle \bm{\nu},\,\bm{P}^{T}\bm{w} - L\bm{p}(\bm{z}) \right\rangle.
+\end{align*}
+The resulting KKT equations are
+\begin{align*}
+	\nabla_{\bm{w}} \mathcal{L} = 0 &: \quad K_{XY} L_z K(Y,\bm{z}) = K_{XY} K_{YX} \bm{w} + \bm{P} \bm{\nu},\\
+	\nabla_{\bm{\nu}} \mathcal{L} = 0 &: \quad \bm{P}^T \bm{w} = L\bm{p}(\bm{z}),
+\end{align*}
+and the augmented system takes the form
+\begin{equation}
+	\begin{bmatrix}
+		K_{XY} K_{YX} & \bm{P} \\
+		\bm{P}^T & \bm{0}
+	\end{bmatrix}
+	\begin{bmatrix}
+		\bm{w} \\ \bm{\nu}
+	\end{bmatrix} =
+	\begin{bmatrix}
+		K_{XY} L_z K(Y,\bm{z}) \\ L\bm{p}(\bm{z})
+	\end{bmatrix}.
+	\label{eq:augmented}
+\end{equation}
+If $K_{YX}$ has full column rank (so that $K_{XY}K_{YX}$ is positive definite), then, as for \eqref{eq:weight_solve} (cf.\ \cite{Davydov2020}), system \eqref{eq:augmented} is solvable if and only if $L\bm{p}(\bm{z}) \in \operatorname{Range}(\bm{P}^T)$, and its weight component $\bm{w}$ is then unique.
+
+The primary goal is to approximate $Lu(\bm{z}) \approx \bm{w}^T_z \bm{u}(X)$, with $\bm{u}(X)=\left[ u(\bm{x}_1), \dots, u(\bm{x}_n) \right]^T$. Define $L_w u(\bm{z}) := \bm{w}^T_z \bm{u}(X)$. Assuming that the matrix in \eqref{eq:augmented} is invertible, we have
+\begin{align*}
+	L_w u(\bm{z}) &= \bm{w}^T_z \bm{u}(X)\\
+			&= \begin{bmatrix}
+					\bm{w}^T_z & \bm{\nu}^T
+				\end{bmatrix}
+				\begin{bmatrix}
+					\bm{u}(X) \\ \bm{0}
+				\end{bmatrix}\\
+			&= \left(
+	\begin{bmatrix}
+		K_{XY} K_{YX} & \bm{P} \\
+		\bm{P}^T & \bm{0}
+	\end{bmatrix}^{-1}
+	\begin{bmatrix}
+		K_{XY} L_z K(Y,\bm{z}) \\ L\bm{p}(\bm{z})
+	\end{bmatrix}
+				\right)^T
+				\begin{bmatrix}
+					\bm{u}(X) \\ \bm{0}
+				\end{bmatrix}\\
+			&= \begin{bmatrix}
+					L_z K(\bm{z},Y) K_{YX} & L\bm{p}(\bm{z})^T
+				\end{bmatrix}
+	\begin{bmatrix}
+		K_{XY} K_{YX} & \bm{P} \\
+		\bm{P}^T & \bm{0}
+	\end{bmatrix}^{-T}
+				\begin{bmatrix}
+					\bm{u}(X) \\ \bm{0}
+				\end{bmatrix}\\
+			&= \begin{bmatrix}
+					L_z K(\bm{z},Y) K_{YX} & L\bm{p}(\bm{z})^T
+				\end{bmatrix}
+				\begin{bmatrix}
+					\bm{v} \\ \bm{\alpha}
+				\end{bmatrix}\\
+			&= L_z K(\bm{z},Y) \left(K_{YX} \bm{v}\right) + L\bm{p}(\bm{z})^T \bm{\alpha},
+\end{align*}
+where, since the matrix is symmetric, the coefficients $\bm{v}, \bm{\alpha}$ are related to the nodal values of $u$ by
+\begin{equation*}
+	\begin{bmatrix}
+		\bm{u}(X) \\ \bm{0}
+	\end{bmatrix} =
+	\begin{bmatrix}
+		K_{XY} K_{YX} & \bm{P} \\
+		\bm{P}^T & \bm{0}
+	\end{bmatrix}
+	\begin{bmatrix}
+		\bm{v} \\ \bm{\alpha}
+	\end{bmatrix}.
+\end{equation*}
+Define
+\begin{equation*}
+	V_m := \left\{ K(\cdot,Y)\bm{\lambda} : \bm{\lambda} \in \operatorname{Range}\left(K_{YX} \right) \right\} \subseteq V,
+\end{equation*}
+with dimension at most $n$. Let $\tilde{u} \in V_m + \Pi_{q-1}^d$, i.e.,
+\begin{equation*}
+	\tilde{u}(\bm{x}) = K(\bm{x},Y)K_{YX} \bm{v} + \bm{p}(\bm{x})^T \bm{\alpha}, \qquad \bm{v} \in \mathbb{R}^{n}, \ \bm{\alpha} \in \mathbb{R}^{l}.
+\end{equation*}
+If $(\bm{v}, \bm{\alpha})$ solves the system above, then
+\begin{align*}
+	\tilde{u}(X) &= K_{XY} K_{YX} \bm{v} + \bm{P} \bm{\alpha} = \bm{u}(X),\\
+	\bm{P}^T \bm{v} &= \bm{0}.
+\end{align*}
+Hence, $\tilde{u}$ interpolates $u$ at the node set $X$, and the computation above shows that $L_w u(\bm{z}) = L\tilde{u}(\bm{z})$: as in Remark~\ref{rem:interp}, the formula applies $L$ to an interpolant of $u$, which now belongs to $V_m + \Pi_{q-1}^d$. Furthermore, the first KKT equation gives $K_{XY} \bm{r} = \bm{P} \bm{\nu}$ for the residual $\bm{r} := \bm{r}(\bm{w}_z)$, which implies that $K_{XY} \bm{r} \in \operatorname{Range}(\bm{P}) = \left( \ker \left(\bm{P}^T \right) \right)^\perp$. Thus, we obtain the orthogonality relation
+\begin{equation}
+	\bm{r}^T \left( K_{YX} \bm{v} \right)= 0 \qquad \text{for all } \bm{v} \in \mathbb{R}^n \text{ with } \bm{P}^T \bm{v} = \bm{0}. \label{eq:res_orth}
+\end{equation}
+Finally, we verify directly that the consistency error vanishes for $\tilde{u} \in V_m+\Pi_{q-1}^d$ with $\bm{P}^T \bm{v}=\bm{0}$:
+\begin{align*}
+	L\tilde{u}(\bm{z})-L_w\tilde{u}(\bm{z}) &= L\left[K(\cdot,Y)K_{YX} \bm{v} + \bm{p}^T \bm{\alpha}\right](\bm{z}) - \bm{w}^T_z\tilde{u}(X)\\
+	&= L_z K(\bm{z},Y)K_{YX} \bm{v} + L\bm{p}(\bm{z})^T \bm{\alpha} - \bm{w}^T_z(K_{XY} K_{YX} \bm{v} + \bm{P} \bm{\alpha})\\
+	&= L_z K(\bm{z},Y)K_{YX} \bm{v} + L\bm{p}(\bm{z})^T \bm{\alpha} - \bm{w}^T_z K_{XY} K_{YX} \bm{v} - \bm{w}^T_z \bm{P} \bm{\alpha}\\
+	&= \left[ L_z K(Y,\bm{z}) - K_{YX} \bm{w}_z \right]^T K_{YX} \bm{v} + \left[ L\bm{p}(\bm{z}) - \bm{P}^T \bm{w}_z \right]^T \bm{\alpha}\\
+	&= \bm{r}^T K_{YX} \bm{v} + \left[ L\bm{p}(\bm{z}) - \bm{P}^T \bm{w}_z \right]^T \bm{\alpha}.
+\end{align*}
+The first term vanishes by \eqref{eq:res_orth} and the second by the constraint in \eqref{eq:augmented}. Hence,
+\begin{equation}
+	L\tilde{u}(\bm{z}) = L_w\tilde{u}(\bm{z}) \qquad \text{for all } \tilde{u} = K(\cdot,Y)K_{YX}\bm{v} + \bm{p}^T\bm{\alpha} \text{ with } \bm{P}^T\bm{v} = \bm{0},
+	\label{eq:repro}
+\end{equation}
+i.e., the constrained least-squares weights reproduce $L$ exactly on this subspace of $V_m + \Pi_{q-1}^d$, which contains $\Pi_{q-1}^d$.
+
+\pagebreak
+
+\section{Feature-Residual Regularized Least Squares}\label{sec:FRRLS}
+
+In this section, we replace the polynomial-exactness assumption underlying the growth-function estimate of Section~\ref{sec:FR_general} by further assumptions on the feature map. Section~\ref{sec:FRRLS_cons} derives a consistency estimate from regularized discrete least squares, and Section~\ref{sec:comparison} compares the ordinary least-squares weights with the standard RBF-FD weights.
+\begin{assumption}[Kernel features]\label{assump:kernel}
+	The feature map is generated by a symmetric positive definite kernel $K$, i.e., $\phi(\bm{x},\bm{y})=K(\bm{x},\bm{y})$. Then the space generated by the features satisfies $V_X=V_h \subset V$, and $K$ generates the native space $\FK = \FK(\Oz)$ such that $\FKt \hookrightarrow \FK$. The Fourier transform of $K$ on $\mathbb{R}^d$ satisfies \eqref{eq:FourB} for some $s$ with $\lfloor s \rfloor > d/2$. Since the local subdomain $\Oz$ is a bounded Lipschitz domain (Definition~\ref{def:local_subdomain}), it satisfies an interior cone condition, and $\FK$ is norm-equivalent to $H^s(\Oz)$:
+	\begin{equation}
+		e_{H^s} \| u \|_{H^s(\Oz)} \le \| u \|_{\FK} \le E_{H^s} \| u \|_{H^s(\Oz)}.
+		\label{eq:sob_eq}
+	\end{equation}
+\end{assumption}
+\noindent This assumption allows us to use the results of \cite{Li2019} recalled in Section~\ref{sec:DLS-prior}, applied on $\Oz$. The lower constant $e_{H^s}$ in \eqref{eq:sob_eq} does not depend on $\Oz$: extending $u \in \FK(\Oz)$ to $\tilde{u} \in \FK(\mathbb{R}^d)$ with $\| \tilde{u} \|_{\FK(\mathbb{R}^d)} = \| u \|_{\FK(\Oz)}$ \cite[Section~10.7]{Wendland2005} and using \eqref{eq:FourB}, we obtain $\| u \|_{H^s(\Oz)} \le \| \tilde{u} \|_{H^s(\mathbb{R}^d)} \le e_{H^s}^{-1} \| u \|_{\FK(\Oz)}$, with $e_{H^s}$ depending only on $K$, $s$ and $d$. The upper constant $E_{H^s}$, in contrast, depends on $\Oz$ through the norm of a Sobolev extension operator.
+
+We now study the least-squares problem with a regularizer. By Section~\ref{sec:FR_derivation} with $\phi(\bm{x}) = K(\bm{x},\cdot)$, i.e., the kernel restricted to $\Oz$ (for $\mathcal{H} = L^2(\Oz)$) or to $Y$ (for $\mathcal{H} = \ell^2(Y)$), the consistency error of the optimal weights satisfies
+\begin{align*}
+	\left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| \le \min_{\bm{w}\in \mathbb{R}^n} \Bigl \| L_z K(\cdot,\bm{z}) - \sum_{i=1}^n w_{i} K(\bm{x}_i,\cdot) \Bigr \|_{\mathcal{H}} \, \| u \|_{\FKt}.
+\end{align*}
+We write $\psi := \sum_{i=1}^n w_{i,z} K(\bm{x}_i,\cdot) \in V_X$ for the function associated with a weight vector, and we let
+\begin{equation}
+	\psi^* := \arg\min_{\psi \in V_X} \left \| L_z K(\cdot,\bm{z}) - \psi \right \|_{\mathcal{H}}
+\end{equation}
+be the best approximation of $L_zK(\cdot,\bm{z})$ from $V_X$; its coefficients are the optimal weights $\bm{w}^*_z$. Hence, $\| L_zK(\cdot,\bm{z}) - \psi^* \|_{\mathcal{H}} \le \| L_zK(\cdot,\bm{z}) - \psi \|_{\mathcal{H}}$ for all $\psi \in V_X$.
+
+\subsection{Consistency Error Analysis via Regularized Discrete Least Squares}\label{sec:FRRLS_cons}
+
+We now set $\mathcal{H}=L^2(\Oz)$, so that the error estimator above is the continuous least-squares residual $\| L_zK(\cdot,\bm{z}) - \psi \|_{L^2(\Oz)}$, $\psi \in V_X$. Restricting the feature space to $\Oz$ keeps the weight solve local: the Gram matrix
+\begin{equation*}
+	\bigl[ \langle \phi(\bm{x}_i), \phi(\bm{x}_j) \rangle_{L^2(\Oz)} \bigr]_{i,j=1}^n = \Bigl[ \int_{\Oz} K(\bm{x}_i,\bm{y}) K(\bm{x}_j,\bm{y}) \, d\bm{y} \Bigr]_{i,j=1}^n
+\end{equation*}
+only involves the kernel on $\Oz$, whereas with $\mathcal{H} = L^2(\Omega)$ it would be an integral over the whole domain. To bound this residual, we consider the regularized discrete least-squares problem, i.e., problem \eqref{eq:DLS_theory} with $u$ replaced by $L_zK(\cdot,\bm{z})$:
+\begin{equation}
+	\psi_\tau := \arg\min_{\psi \in V_X} \left( \| L_zK(\cdot,\bm{z}) - \psi \|^2_{\ell^2(Y)} + \tau^2 \| \psi \|^2_{\FK} \right).
+	\label{eq:psi_tau}
+\end{equation}
+Assume the following conditions:
+\begin{enumerate}
+	\item The node sets $X$ and $Y$ are distinct.
+	\item There are at least as many centers as stencil nodes, i.e., $n \le m$.
+	\item The node set $Y$ has fill distance $h_Y$, separation distance $q_Y$ and mesh ratio $\sigma_Y$, as defined in Section~\ref{sec:local} with $D = \Oz$.
+	\item The sets $X$ and $Y \subset \Oz$ satisfy the assumptions of Lemma~\ref{lemma:DLS} with $\Omega$ replaced by $\Oz$.
+\end{enumerate}
+Then Theorem~\ref{thm:DLS} (Theorem~1 of \cite{Li2019}), applied on $\Oz$ with $\mu = 0$, together with the norm equivalence \eqref{eq:sob_eq}, yields
+\begin{align*}
+	\| L_zK(\cdot,\bm{z}) - \psi_\tau \|_{L^2(\Oz)} &\le C_{\bm{z}} \left( \sigma_Y^d h_X^s + h_Y^{d/2} \tau + \sigma_X^{s} h_X^{s} \right) \| L_zK(\cdot,\bm{z}) \|_{H^s(\Oz)} \\
+	&\le C_{\bm{z}} e^{-1}_{H^s} \left( \sigma_Y^d h_X^s + h_Y^{d/2} \tau + \sigma_X^{s} h_X^{s} \right) \| L_zK(\cdot,\bm{z}) \|_{\FK}\\
+	&= C_{\bm{z}} C_L e^{-1}_{H^s} \left( \sigma_Y^d h_X^s + h_Y^{d/2} \tau + \sigma_X^{s} h_X^{s} \right),
+\end{align*}
+where $C_L := \| L_zK(\cdot,\bm{z}) \|_{\FK}$, i.e., $C_L^2 = \left. L_x L_y K(\bm{x},\bm{y}) \right|_{\bm{x}=\bm{y}=\bm{z}}$, and the constant $C_{\bm{z}}$ of Theorem~\ref{thm:DLS} depends on $\Oz$, $K$ and $s$. Finally, since $\psi_\tau \in V_X$, we have $\| L_zK(\cdot,\bm{z}) - \psi^* \|_{L^2(\Oz)} \le \| L_zK(\cdot,\bm{z}) - \psi_\tau \|_{L^2(\Oz)}$, and we obtain the consistency error estimate
+\begin{equation}
+	\left| Lu(\bm{z}) -\sum_{i=1}^n w_{i,z}^*\, u(\bm{x}_i) \right| \le C_{\bm{z}} C_L e^{-1}_{H^s} \left( \sigma_Y^d h_X^s + h_Y^{d/2} \tau + \sigma_X^{s} h_X^{s} \right) \| u \|_{\FKt}.
+	\label{eq:FRRLS_err}
+\end{equation}
+The same bound holds for the weights of $\psi_\tau$ themselves, because the consistency error of any weight vector $\bm{w}_z$ is bounded by $\bigl\| L_zK(\cdot,\bm{z}) - \sum_{i=1}^n w_{i,z} K(\bm{x}_i,\cdot) \bigr\|_{L^2(\Oz)} \| u \|_{\FKt}$ (Section~\ref{sec:FR_derivation}). This result shows that consistency error estimates for the numerical approximation of differential operators in an RKHS can also be obtained by solving a regularized least-squares problem for the weights.
+
+\begin{theorem}[Consistency of the regularized least-squares weights]\label{thm:FRRLS}
+Let Assumption~\ref{assump:kernel} hold, let $\Oz$ be fixed, and let $X, Y \subset \cOz$
+satisfy conditions 1--4 above with case~1 of Lemma~\ref{lemma:DLS}. Assume in addition
+\[
+  \tau = \tau_* := h_Y^{s-d/2}, \qquad h_X \le c_{XY}\, h_Y, \qquad \sigma_X, \sigma_Y \le \sigma_{\max},
+\]
+let $\bm{w}_\tau$ be the weights of $\psi_\tau$ in \eqref{eq:psi_tau}, and set
+$\xi(u) := Lu(\bm{z}) - \sum_{i=1}^n w_{\tau,i}\, u(\bm{x}_i)$.
+\begin{enumerate}
+  \item[(a)] If $u|_{\Oz} \in \FKt(\Oz)$, then $|\xi(u)| \le C\, h^{s}\, \| u \|_{\FKt}$ with
+        $h := \max\{h_X, h_Y\}$; the same bound holds for the optimal weights $\bm{w}^*_z$.
+  \item[(b)] If $u|_{\Oz} \in \FK(\Oz) \cong H^s(\Oz)$, then $\xi(u) \to 0$ as $h_X, h_Y \to 0$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Let $r := L_zK(\cdot,\bm{z}) - \psi_\tau$, so that $\xi(f) = \langle f, r \rangle_{\FK}$ for
+$f \in \FK$ and $|\xi(f)| \le \|r\|_{L^2(\Oz)} \|f\|_{\FKt}$ for $f \in \FKt$
+(Section~\ref{sec:FR_derivation}).
+(a) is \eqref{eq:FRRLS_err} with $h_Y^{d/2}\tau_* = h_Y^{s}$.
+(b) Theorem~\ref{thm:DLS} with $\mu = s$ and the assumptions on $\tau$ and $h_X/h_Y$ gives
+$\|r\|_{H^s(\Oz)} \le C\bigl(\sigma_Y^d c_{XY}^s + 2\bigr)\|L_zK(\cdot,\bm{z})\|_{H^s(\Oz)}$,
+hence $b := \sup_h \|r\|_{\FK} < \infty$ by \eqref{eq:sob_eq}.
+$\FKt = T_K(L^2(\Oz))$ is dense in $\FK$: if $f \in \FK$ is orthogonal to it, then
+$0 = \langle f, T_K v \rangle_{\FK} = \int_{\Oz} f v \, d\bm{y}$ for all $v \in L^2(\Oz)$, so $f = 0$.
+Given $\varepsilon > 0$, choose $v \in \FKt$ with $b\, \|u - v\|_{\FK} < \varepsilon/2$. Then
+$|\xi(u)| \le |\xi(v)| + |\xi(u-v)| \le C h^{s} \|v\|_{\FKt} + \varepsilon/2 < \varepsilon$
+for $h$ small enough, since $v$ does not depend on $h$.
+\end{proof}
+\begin{remark}
+$\FKt(\Oz) \subsetneq \FK(\Oz)$: besides $H^{2s}$ regularity, its elements satisfy
+kernel-dependent relations on $\partial\Oz$ (for $K = e^{-|x-y|}$ on $(a,b)$:
+$f'(a) = f(a)$, $f'(b) = -f(b)$), which solutions of \eqref{eq:local_PDE} do not satisfy in
+general. Part (a) gives the rate $h^s$ under this hypothesis; part (b) covers every
+$u \in H^s(\Oz)$, without a rate. Numerically, the error for generic smooth $u$ decays
+much faster than (b) guarantees.
+\end{remark}
+
+\pagebreak
+
+\subsection{Consistency Comparison with Standard RBF-FD}\label{sec:comparison}
+
+We now compare the standard RBF-FD (interpolation) weights with the discrete ordinary least-squares weights obtained with uniform weights on the local centers $Y \subset \cOz$. Let $\bm{b}_X := L_zK(X,\bm{z}) \in \mathbb{R}^n$ and $\bm{b}_Y := L_zK(Y,\bm{z}) \in \mathbb{R}^m$. The interpolation weights $\bm{w}^*$ solve the local system $K_{XX} \bm{w}^* = \bm{b}_X$ (see \eqref{eq:pd_local}); since $K_{XX}$ is symmetric, ${\bm{w}^*}^T K_{XX} \bm{w}^* = \bm{b}_X^T K_{XX}^{-1} \bm{b}_X$. As in Section~\ref{sec:pd_error}, the squared norm of the error representer \eqref{eq:pd_representer} for arbitrary weights $\bm{w}$ can be written as
+\begin{align*}
+\|r_{w,z}\|_{\FK}^2 &= \left. L_x L_y K(\bm{x},\bm{y}) \right|_{\bm{x}=\bm{y}=\bm{z}} - 2 \sum_{i=1}^n w_{i} L_z K(\bm{z}, \bm{x}_i) + \sum_{i,j=1}^n w_{i}w_{j} K(\bm{x}_i, \bm{x}_j)\\
+&= C_L^2 - 2 \bm{w}^T \bm{b}_X + \bm{w}^T K_{XX} \bm{w}\\
+&= C_L^2 - 2 \bm{w}^T \bm{b}_X + \bm{w}^T K_{XX} \bm{w} + {\bm{w}^*}^T K_{XX} \bm{w}^* - \bm{b}_X^T K_{XX}^{-1} \bm{b}_X\\
+&= C_L^2 - \bm{b}_X^T \bm{w}^* - 2 \bm{w}^T \bm{b}_X + \bm{w}^T K_{XX} \bm{w} + {\bm{w}^*}^T K_{XX} \bm{w}^*\\
+&= C_L^2 - 2 \bm{b}_X^T \bm{w}^* + {\bm{w}^*}^T K_{XX} \bm{w}^* - 2 \bm{w}^T \bm{b}_X + \bm{w}^T K_{XX} \bm{w} + {\bm{w}^*}^T K_{XX} \bm{w}^*\\
+&= \mathcal{P}_{K}^2(\bm{z}) - \bm{w}^T K_{XX} \bm{w}^{*} - {\bm{w}^*}^T K_{XX} \bm{w} + \bm{w}^T K_{XX} \bm{w} + {\bm{w}^*}^T K_{XX} \bm{w}^*\\
+&= \mathcal{P}_{K}^2(\bm{z}) +  \left( \bm{w} - \bm{w}^* \right)^T K_{XX} \left( \bm{w} - \bm{w}^* \right),
+\end{align*}
+where $C_L^2 = \left. L_x L_y K(\bm{x},\bm{y}) \right|_{\bm{x}=\bm{y}=\bm{z}}$ as in Section~\ref{sec:FRRLS_cons}, and we used \eqref{eq:pd_power_closed} together with $\bm{b}_X = K_{XX}\bm{w}^*$. We now bound the second term for the ordinary least-squares weights $\bm{w}_{LS}$, defined by the normal equations $K_{XY}K_{YX}\bm{w}_{LS} = K_{XY}\bm{b}_Y$. Let $\bm{r}^* := \bm{b}_Y - K_{YX}\bm{w}^*$ denote the residual of the interpolation weights on $Y$, and assume that $K_{YX}$ has full column rank (in particular, $m \ge n$), so that $K_{YX}^{\dagger} = (K_{XY}K_{YX})^{-1}K_{XY}$. Then
+\begin{align*}
+K_{XY}K_{YX}\bm{w}_{LS}&=K_{XY}\bm{b}_Y\\
+K_{XY}K_{YX}\bm{w}_{LS}-K_{XY}K_{YX}\bm{w}^*&=K_{XY}\bm{b}_Y-K_{XY}K_{YX}\bm{w}^*\\
+K_{XY}K_{YX}(\bm{w}_{LS}-\bm{w}^*)&=K_{XY}(\bm{b}_Y-K_{YX}\bm{w}^*)\\
+\bm{w}_{LS}-\bm{w}^*&= K_{YX}^{\dagger}\bm{r}^*\\
+\| \bm{w}_{LS}-\bm{w}^* \|_2 &\le \|K_{YX}^{\dagger} \|_2 \, \| \bm{r}^* \|_2\\
+\| \bm{w}_{LS}-\bm{w}^* \|_2 &\le \frac{\| \bm{r}^* \|_2}{\sigma_{\min}(K_{XY})}.
+\end{align*}
+The entries of $\bm{r}^*$ are the values of the optimal error representer at the centers, $r^*_j=r_{w^*,z}(\bm{y}_j)$; hence, $\| \bm{r}^* \|^2_2 = \| r_{w^*,z}(Y) \|_2^2$. By the reproducing property and the Cauchy--Schwarz inequality, $|r_{w^*,z}(\bm{y})| \le \|r_{w^*,z}\|_{\FK} \|K(\cdot,\bm{y})\|_{\FK}$, where $\|K(\cdot,\bm{y})\|^2_{\FK} = K(\bm{y},\bm{y})$ and $\|r_{w^*,z}\|_{\FK} = \mathcal{P}_K(\bm{z})$. Therefore,
+\begin{align*}
+\| \bm{r}^* \|_2^2 &= \sum_{j=1}^m r_{w^*,z}^2(\bm{y}_j)\\
+&\le \sum_{j=1}^m \| r_{w^*,z} \|^2_{\FK} \, \| K(\cdot,\bm{y}_j) \|^2_{\FK} \\
+&= \mathcal{P}_{K}^2(\bm{z}) \sum_{j=1}^m K(\bm{y}_j, \bm{y}_j).
+\end{align*}
+Consequently, the error representer of the ordinary least-squares weights satisfies
+\begin{align}
+\|r_{w_{LS},z}\|_{\FK}^2 &\le \mathcal{P}_{K}^2(\bm{z}) +  \lambda_{\max}(K_{XX}) \, \| \bm{w}_{LS} - \bm{w}^* \|_2^2 \nonumber \\
+&\le \mathcal{P}_{K}^2(\bm{z}) + \lambda_{\max}(K_{XX}) \frac{\mathcal{P}_{K}^2(\bm{z}) \sum_{j=1}^m K(\bm{y}_j, \bm{y}_j)}{\sigma_{\min}^2(K_{XY})} \nonumber \\
+&= \mathcal{P}_{K}^2(\bm{z}) \left(1 + \frac{\lambda_{\max}(K_{XX})\sum_{j=1}^m K(\bm{y}_j, \bm{y}_j)}{\sigma_{\min}^2(K_{XY})} \right).
+\label{eq:LeastSquaresEstimate}
+\end{align}
+Combined with \eqref{eq:pd_cs}, this yields the consistency error estimate for the ordinary least-squares weights,
+\begin{equation*}
+	\Bigl| Lu(\bm{z}) - \sum_{i=1}^n (\bm{w}_{LS})_i \, u(\bm{x}_i) \Bigr| \le \mathcal{P}_{K}(\bm{z}) \left(1 + \frac{\lambda_{\max}(K_{XX})\sum_{j=1}^m K(\bm{y}_j, \bm{y}_j)}{\sigma_{\min}^2(K_{XY})} \right)^{1/2} \|u\|_{\FK}.
+\end{equation*}
+That is, the ordinary least-squares weights retain the consistency error of the standard RBF-FD weights up to a stability factor that depends on $\lambda_{\max}(K_{XX})$, on $\sigma_{\min}(K_{XY})$ and on the kernel values $K(\bm{y}_j,\bm{y}_j)$ at the centers.
+
+\pagebreak
+
+\begin{thebibliography}{99}
+
+\bibitem{Adcock2024}
+Adcock, B., Huybrechs, D. and Piret, C. (2024).
+\textit{Stable and accurate least squares radial basis function approximations on bounded domains}.
+SIAM Journal on Numerical Analysis, 62(6): 2698--2718. \\
+\url{https://arxiv.org/abs/2211.12598}
+
+\bibitem{Agmon}
+Agmon, S., Douglis, A. and Nirenberg, L. (1959).
+\textit{Estimates near the boundary for solutions of elliptic partial differential equations satisfying general boundary conditions. I}.
+Communications on Pure and Applied Mathematics, 12: 623--727. \\
+\url{https://doi.org/10.1002/cpa.3160120405}
+
+\bibitem{Bayona2019}
+Bayona, V. (2019).
+\textit{An insight into RBF-FD approximations augmented with polynomials}.
+Computers \& Mathematics with Applications, 77(9): 2337--2353. \\
+\url{https://doi.org/10.1016/j.camwa.2018.12.029}
+
+\bibitem{BeatsonDavydovLevesley2009}
+Beatson, R., Davydov, O. and Levesley, J. (2009).
+\textit{Error bounds for anisotropic RBF interpolation}.
+Journal of Approximation Theory, 162(1): 1--20. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0021904509001361}
+
+\bibitem{Chen2025}
+Chen, M., Ling, L. and Yun, D. (2025).
+\textit{Proving the stability estimates of variational least-squares kernel-based methods}.
+Computers \& Mathematics with Applications, 180: 46--60. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0898122124005534}
+
+\bibitem{Cheung2018}
+Cheung, K. C., Ling, L. and Schaback, R. (2018).
+\textit{$H^2$-convergence of least-squares kernel collocation methods}.
+SIAM Journal on Numerical Analysis, 56(1): 614--633. \\
+\url{https://epubs.siam.org/doi/10.1137/16M1072863}
+
+\bibitem{Davydov2020}
+Davydov, O. (2020).
+\textit{Approximation with conditionally positive definite kernels on deficient sets}.
+arXiv preprint arXiv:2006.13543. \\
+\url{https://arxiv.org/abs/2006.13543}
+
+\bibitem{Davydov2025}
+Davydov, O. (2025).
+\textit{Error bounds for numerical differentiation using kernels of finite smoothness}.
+arXiv preprint arXiv:2511.12776, November 15, 2025. \\
+\url{https://arxiv.org/abs/2511.12776}
+
+\bibitem{Davydov2018}
+Davydov, O. and Schaback, R. (2018).
+\textit{Minimal numerical differentiation formulas}.
+Numerische Mathematik, 140(3): 555--592. \\
+\url{https://num.math.uni-goettingen.de/schaback/research/papers/MNDF.pdf}
+
+\bibitem{FlyerFornbergBayonaBarnett}
+Flyer, N., Fornberg, B., Bayona, V. and Barnett, G. A. (2016).
+\textit{On the role of polynomials in RBF-FD approximations: I. Interpolation and accuracy}.
+Journal of Computational Physics, 321: 21--38. \\
+\url{https://doi.org/10.1016/j.jcp.2016.05.026}
+
+\bibitem{Jones2023}
+Jones, A. M., Bosler, P. A., Kuberry, P. A. and Wright, G. B. (2023).
+\textit{Generalized moving least squares vs. radial basis function finite difference methods for approximating surface derivatives}.
+Computers \& Mathematics with Applications, 147: 1--13. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0898122123003097}
+
+\bibitem{Li2019}
+Li, S., Ling, L. and Cheung, K. C. (2019).
+\textit{Discrete least-squares radial basis functions approximations}.
+Applied Mathematics and Computation, 355: 542--552. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0096300319302000}
+
+\bibitem{Narcowich2005}
+Narcowich, F. J., Ward, J. D. and Wendland, H. (2005).
+\textit{Sobolev bounds on functions with scattered zeros, with applications to radial basis function surface fitting}.
+Mathematics of Computation, 74: 743--763. \\
+\url{https://doi.org/10.1090/S0025-5718-04-01708-9}
+
+% REVIEW: the URL points to a journal article (Applied Mathematics and Computation); consider citing
+% the published version instead of the 2016 preprint.
+\bibitem{Oanh2016}
+Oanh, D. T., Davydov, O. and Phu, H. X. (2016).
+\textit{Adaptive RBF-FD method for elliptic problems with point singularities in 2D}.
+Preprint. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0096300317304186}
+
+% REVIEW: the article identifier in the URL suggests a 2019 publication; check year, volume and pages.
+\bibitem{Petras2018}
+Petras, A., Ling, L., Piret, C. and Ruuth, S. J. (2018).
+\textit{A least-squares implicit RBF-FD closest point method and applications to PDEs on moving surfaces}.
+Journal of Computational Physics, 363: 94--114. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0021999119300129}
+
+% REVIEW: authors and year are missing in this entry.
+\bibitem{Santin2020}
+\textit{Sampling based approximation of linear functionals in reproducing kernel Hilbert spaces}.
+arXiv preprint arXiv:2004.00556. \\
+\url{https://arxiv.org/abs/2004.00556}
+
+\bibitem{Schaback2003}
+Schaback, R. (2003).
+\textit{Reconstruction of multivariate functions from scattered data}.
+University of G\"{o}ttingen. \\
+\url{https://num.math.uni-goettingen.de/schaback/teaching/rbfbook.pdf}
+
+\bibitem{Schaback2016}
+Schaback, R. (2016).
+\textit{Error analysis of nodal meshless methods}.
+Preprint.
+
+\bibitem{Seibold2006}
+Seibold, B. (2006).
+\textit{M-Matrices in Meshless Finite Difference Methods}.
+Dissertation, University of Kaiserslautern.
+
+\bibitem{Seibold2008}
+Seibold, B. (2008).
+\textit{Minimal positive stencils in meshfree finite difference methods for the Poisson equation}.
+Computer Methods in Applied Mechanics and Engineering, 198(3--4): 592--601.
+
+% REVIEW: the year 2026 looks wrong for this thesis (likely 2020); please check.
+\bibitem{Slak}
+Slak, J. (2026).
+\textit{Adaptive RBF-FD method}.
+PhD thesis, University of Ljubljana. \\
+\url{https://e6.ijs.si/~jslak/files/phd.pdf}
+
+\bibitem{Stetter1973}
+Stetter, H. J. (1973).
+\textit{Analysis of Discretization Methods for Ordinary Differential Equations}.
+Springer, New York.
+
+\bibitem{TominecBreznik2021}
+Tominec, I. and Breznik, E. (2021).
+\textit{An unfitted RBF-FD method in a least-squares setting for elliptic PDEs on complex geometries}.
+Journal of Computational Physics, 436: 110283. \\
+\url{https://www.sciencedirect.com/science/article/pii/S0021999121001789}
+
+\bibitem{Tominec2021}
+Tominec, I., Larsson, E. and Heryudono, A. (2021).
+\textit{A least squares radial basis function finite difference method with improved stability properties}.
+SIAM Journal on Scientific Computing, 43(2): A1441--A1471. \\
+\url{https://doi.org/10.1137/20M1320079}
+
+\bibitem{Wendland2005}
+Wendland, H. (2005).
+\textit{Scattered Data Approximation}.
+Cambridge Monographs on Applied and Computational Mathematics, Vol.~17. Cambridge University Press, Cambridge.
+
+\end{thebibliography}
+
+\end{document}

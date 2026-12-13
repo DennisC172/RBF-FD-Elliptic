@@ -539,7 +539,7 @@ The proposed theory follows developments made in \cite{Davydov2025} alongside le
 
 \subsection{Feature map representation}
 
-Suppose $\mathcal{H}$ is some Hilbert Space with its inner product $\langle \cdot, \cdot \rangle_{\mathcal{H}}$. Later we will define $\mathcal{H}$ to be either $L^2$ or $\ell^(\mathbb{R}^d)$, depending on the scenario we are deriving. Let $\phi: U \rightarrow \mathcal{H} \in \mathcal{C}^{\gamma, s}(U;\mathcal{H})$ be a map that is H\"{o}lder continuous on a neighborhood U containing $X$ under the $\mathcal{H}$ norm. We will call this map the \textit{Feature-Residual Map} for the RBF-FD. Then we have the following:
+Suppose $\mathcal{H}$ is some Hilbert Space with its inner product $\langle \cdot, \cdot \rangle_{\mathcal{H}}$. We define $V_X := span{\phi(\bm{x}_i)}_{i=1}^n$. Later we will define $\mathcal{H}$ to be either $L^2$ or $\ell^(\mathbb{R}^d)$, depending on the scenario we are deriving. Let $\phi: U \rightarrow \mathcal{H} \in \mathcal{C}^{\gamma, s}(U;\mathcal{H})$ be a map that is H\"{o}lder continuous on a neighborhood U containing $X$ under the $\mathcal{H}$ norm. We will call this map the \textit{Feature-Residual Map} for the RBF-FD. Then we have the following:
 \begin{definition}
 	Let $\tilde{K}: U \times U \rightarrow \mathbb{R}$ such that $\tilde{K}(\bm{x},\bm{y}) := \langle \phi(\bm{x}), \phi(\bm{y}) \rangle_{\mathcal{H}}$. Then $\tilde{K}$ is a symmetric positive semidefinite kernel of the feature map.
 \end{definition}
@@ -569,7 +569,7 @@ with $v_{w,\tilde{K},z} := L_z \tilde{K}(\cdot, \bm{z}) - \sum_{i=1}^n w_{i,z} \
 	&= \left \| Lz \phi(\bm{z}) - \sum_{i=1}^n w_{i,z} \phi(\bm{x}_i) \right \|^2_{\mathcal{H}}\\
 	\| v_{w^*,\tilde{K},z} \|_{\mathcal{F_{\tilde{K}}}} &= \inf_{\bm{w}\in \mathbb{R}^n} \left \| L_z \phi(\bm{z}) - \sum_{i=1}^n w_{i,z} \phi(\bm{x}_i) \right \|_{\mathcal{H}}
 \end{align*}
-Solving the minimizer for the residual in $\mathcal{H}$ leads to:
+with $v_{w^*,\tilde{K},z}$ representing the power function at a point $\bm{z}$. Solving the minimizer for the residual in $\mathcal{H}$ leads to:
 \begin{equation}
 	\left \langle \phi(X), \, \phi(X)^T \right \rangle_{\mathcal{H}} \bm{w}_z^* = \left \langle \phi(X), \, L_z \phi(\bm{z}) \right \rangle_{\mathcal{H}}
 \end{equation}
@@ -577,9 +577,10 @@ Solving the minimizer for the residual in $\mathcal{H}$ leads to:
 \subsection{Consistency Error Analysis for General Feature Map}
 
 Assuming that $\tilde{K}$ is a pd kernel, we can apply \cite{Davydov2025} to receive the following error estimate:
-\begin{equation}
-	\left| \xi_{w^*,z} (u) \right| = \left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le C_\rho h_{\bm{z},X}^{r+\gamma-k} |\tilde{K}|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_{\tilde{K}}}}
-\end{equation}
+\begin{align}
+	\left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| &\le \mathcal{P}_{K}^2(\bm{z}) ||f||_\mathcal{F_K}\\
+	&\le C_\rho h_{\bm{z},X}^{r+\gamma-k} |\tilde{K}|^{1/2}_{\bm{z},\bm{X},r+\gamma} || u ||_{\mathcal{F_{\tilde{K}}}}
+\end{align}
 Due to the inner product structure of $\tilde{K}$, we can simplify the mixed seminorm of factor. We first start by studying the seminorm each derivative operator term:
 \begin{align*}
 	| \partial^{\alpha,\beta} \tilde{K} |_{z,X,\gamma} &=  \sup_{\substack{\bm{x},\bm{y} \in S_{z,X} \\ \bm{x} \neq \bm{z}, \bm{y} \neq \bm{z}}} \frac{|\partial^{\alpha,\beta}\tilde{K}(\bm{x},\bm{y}) - \partial^{\alpha,\beta}\tilde{K}(\bm{x},\bm{z}) - \partial^{\alpha,\beta}\tilde{K}(\bm{y},\bm{z}) + \partial^{\alpha,\beta}\tilde{K}(\bm{z},\bm{z}) |}{\| \bm{x} - \bm{z} \|_2^\gamma \| \bm{y} - \bm{z} \|_2^\gamma} \\
@@ -608,7 +609,16 @@ Note that this error estimate depends on the polynomial exactness assumptions fo
 
 \subsubsection{Discrete Least Squares}
 
-Suppose $\mathcal{H}=\ell^2_m(\mathbb{R}^d)$ where $\| v \|_{\ell^2_{m}}=\sum_{i=1}^m v(x_i)^2$ for $v\in\mathcal{H}$. By assuming that, for fixed $x$, $\phi(x)$ is H\"{o}lder continuous in the usual way, then the further can establish the following:
+Suppose $\mathcal{H}=\ell^2_m(\mathbb{R}^d)$ where $\| v \|_{\ell^2_{m}}=\sum_{i=1}^m v(x_i)^2$ for $v\in\mathcal{H}$. We also assume that $\phi$ is defined as follows:
+\begin{align*}
+	\phi(\bm{x}) =
+	\begin{bmatrix}
+		\phi(\bm{x},\bm{z}_1) \\
+		\vdots \\
+		\phi(\bm{x},\bm{z}_m)
+	\end{bmatrix} \in \mathbb{R}^m
+\end{align*}
+By assuming that, for fixed $x$, $\phi(x,\bm{z})$ is H\"{o}lder continuous in the usual way, then the further can establish the following:
 \begin{align*}
 	C_{\phi,r,\ell^2} &= \max_{r=|\alpha|}\sup_{\substack{\bm{x} \in S_{z,X} \\ \bm{x} \neq \bm{z}}} \frac{\| \partial^{\alpha}\phi(\bm{x}) - \partial^{\alpha}\phi(\bm{z}) \|_{\mathcal{\ell}^2}}{\| \bm{x} - \bm{z} \|_2^\gamma}\\
 	&= \max_{r=|\alpha|}\sup_{\substack{\bm{x} \in S_{z,X} \\ \bm{x} \neq \bm{z}}} \frac{\left( \sum_{i=1}^m (\partial^\alpha\phi(\bm{x},\bm{y}_i) - \partial^\alpha\phi(\bm{z},\bm{y}_i) )^2 \right)^{1/2}}{\| \bm{x} - \bm{z} \|_2^\gamma}, \text{ by H\"{o}lder continuity,}\\
@@ -623,15 +633,56 @@ Here, we have that the upper bound in terms of the centers only affects as the c
 
 \section{Feature-Residual Regularized Least Squares}
 
-Assume Kernel to have decaying Fourier. Then The kernel is isomorphic to the sobolev space. provide error estimates for discrete and continuous least squares.
-
-\subsection{Continuous Least Squares Derivation}
+This section substitutes the polynomial exactness assumption from growth function and instead, requires further assumptions on the feature maps. 
+\begin{definition}
+	We let $K$ represent $\phi$ and let $\phi$ be a symmetric, positive definite kernel ($\phi(\bm{x},\bm{z})=K(\bm{x},\bm{z})$). Then the subset generated by $\phi$ has the characteristic $V_X=V_h \subset V$. Then $K$ generates an RKHS which we denote by $\mathcal{F_K}$. Suppose that the domain is bounded and Lipschitz, satisfying a cone condition, as well as $K$'s Fourier transform on $\mathbb{R}^d$ decaying in the form:
+	\begin{align}
+		e_K (1 + \| \omega \|_2^2)^{-s} \le \hat{K}(\omega) \le E_K (1 + \| \omega \|_2^2)^{-s}
+	\end{align}
+	for some $\lfloor s \rfloor$ > $d/2$ with $0<e_K<E_K$ for all $\omega \in \mathbb{R}^d$. Then $\mathcal{F_K}$ is norm equivalent to $H^s$, with:
+	\begin{equation}
+		e_H^s \| u \|_{H^s} \le \| u \|_{\mathcal{F_K}} \le E_H^s \| u \|_{H^s}.
+		\label{eq:sob_eq}
+	\end{equation}
+\end{definition}
+\noindent This will allows us to develop theory by using the conditions provided in \cite{Li2019}. We now study the problem of Least Squares by applying a regularizer. The consistency error estimator look like:
+\begin{align*}
+	\left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le \inf_{\bm{w}\in \mathbb{R}^n} \left \| L_z K(\cdot,\bm{z}) - \sum_{i=1}^n w_{i,z} K(\bm{x}_i,\cdot) \right \|_{\mathcal{H}} \| u \|_{\mathcal{F_{K}}}
+\end{align*}
+We then set $\psi := \sum_{i=1}^n w_{i,z} K(\bm{x}_i,\cdot)$, with:
+\begin{equation}
+	\psi_{FD}^* := \arg\inf_{\bm{w}\in \mathbb{R}^n} \left \| L_z K(\cdot,\bm{z}) - \sum_{i=1}^n w_{i,z} K(\bm{x}_i,\cdot) \right \|_{\mathcal{H}}
+\end{equation}
+Hence, $\| L_zK(\cdot,\bm{z}) - \psi_{FD}^* \|_{\mathcal{H}} \le \| L_zK(\cdot,\bm{z}) - \psi \|_{\mathcal{H}}$ $\forall \psi \in V_X$.
 
 \subsection{Discrete Least Squares Consistency Error Analysis}
 
+We set $\mathcal{H}=L^2$. The error estimator then holds the continuous least squares. Suppose we are solving the problem:
+\begin{equation}
+	\psi_\tau := \arg\inf_{s \in \mathcal{F_K}} \left( \| L_zK(\cdot,\bm{z}) - \psi \|^2_{\ell^2} + \tau^2 \| \psi \|^2_{\mathcal{F_K}} \right), \qquad \psi_\tau \in V_X
+\end{equation}
+Provided the following conditions:
+\begin{enumerate}
+	\item
+	Nodesets $X$ and $Y$ are distinct.
+	\item
+	Trial centers are sufficiently numerous to the stencil nodes such that $n<=m$.
+	\item Nodeset $Y$ has fill ($h_Y$) and separation $(q_Y)$ distances, as well as a mesh ratio $(\sigma_Y)$, described in standard RBF-FD theory.
+\end{enumerate}
+We can apply Theorem 1 from \cite{Li2019} and mentioned in (\ref{eq:DLS_theory}), alongside Sobolev Embedding, to state the following inequality:
+\begin{align*}
+	\| L_zK(\cdot,\bm{z}) - \psi_\tau \|_{L^2} &\le C \left( \sigma_Y^d h_X^s + h_Y^{d/2} \tau + \sigma_X^{s} h_X^{s} \right) \| L_zK(\cdot,\bm{z}) \|_{H^s} \\
+	&\le C e^{-1}_{H^s} \left( \sigma_Y^d h_X^s + h_Y^{d/2} \tau + \sigma_X^{s} h_X^{s} \right) \| L_zK(\cdot,\bm{z}) \|_{\mathcal{F_K}}\\
+	&\le C C_L e^{-1}_{H^s} \left( \sigma_Y^d h_X^s + h_Y^{d/2} \tau + \sigma_X^{s} h_X^{s} \right).
+\end{align*}
+Finally, since $\psi_\tau \in V_X$, then $\| L_zK(\cdot,\bm{z}) - \psi_{FD}^* \|_{L^2} \le \| L_zK(\cdot,\bm{z}) - \psi_\tau \|_{L^2}$ and we have the consistency error estimate:
+\begin{equation}
+	\left| Lu(\bm{z}) -\sum_{i=1}^N w_{z,i}^*u(\bm{x_i}) \right| \le C C_L e^{-1}_{H^s} \left( \sigma_Y^d h_X^s + h_Y^{d/2} \tau + \sigma_X^{s} h_X^{s} \right) \| u \|_{\mathcal{F_{K}}}
+\end{equation}
+This result tells us that consistency error estimates for numerical approximation of differential operators in a RKHS can be achieved by instead solving a Regularized Least Squares over the weights.
 \pagebreak
 
-\subsection{Consistency Error Derivation through Standard RBF-FD}
+\subsection{Consistency Comparison with with Standard RBF-FD}
 
 We use the solution of the interpolation scheme to compare with the discrete ordinary least squares from the uniform measure $\mu$, where $K_{XX} \bm{w}^*_z = L_zK(Y,\bm{z}):=\bm{b}$ is the local interpolation scheme. Thus, we can say $\bm{w}^{*T} K_{XX} \bm{w}^* = \bm{b}^T K_{XX}^{-1} \bm{b}$ since $K_{XX}$ is symmetric. Similar to the interpolation scheme, we define the error analysis and have the form:
 \begin{align*}
@@ -666,7 +717,7 @@ Therefore, the error estimate (\ref{eq:LeastSquaresEstimate}) for the local Ordi
 \label{eq:LeastSquaresEstimate}
 \end{align}
 
-\section{Regularized Least Squares on Finite Space Results}
+\section{Algebraic Results of Discrete Least Squares}
 
 Suppose $\left\{p_i\right\}_{i=1}^l$ is a set of polynomials augmenting the radial basis functions. Let $\Pi_{q-1}^d=span\left\{p_i\right\}_{i=1}^l$ with polynomial degree up to $k$. We want to reproduce the operator exactly on the polynomial basis: 
 \begin{align*}
@@ -900,9 +951,5 @@ Tominec, I., Larsson, E., \& Heryudono, A. (2021). A least squares radial basis 
 \url{https://doi.org/10.1137/20M1320079}
 
 \end{thebibliography}
-
-\pagebreak
-
-\section{Appendix}
 
 \end{document}
