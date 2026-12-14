@@ -123,6 +123,7 @@ class PDEDomainContext():
         self.A = A
         self.W = None
         self.F = None
+        self.cond = None
         
     def set_phi(self, phi):
         """
@@ -263,3 +264,6 @@ class PDEDomainContext():
         """
         
         self.F = F
+
+    def set_cond(self, cond):
+        self.cond = cond

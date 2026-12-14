@@ -152,10 +152,10 @@ if __name__ == "__main__":
     # -----------------------------
     print('========================Define Parameters:========================')
     sparse = True
-    plot = False
+    plot = True
 
     # Define the problem
-    example_num = "10"
+    example_num = "3"
     
     # Define the nodes per stencil
     num_stencil_nodes = 50
@@ -173,7 +173,7 @@ if __name__ == "__main__":
     # -----------------------------
     # BUILD NODES
     # -----------------------------
-    Nx = 500
+    Nx = 150
     L = 1.00
     shape = 'square'
 
@@ -212,7 +212,7 @@ if __name__ == "__main__":
     
     # Forcing term parameters
     Amp = 1e3
-    modes = [1.0,1.0]
+    modes = [1.0,2.0]
     
     # -----------------------------
     # BUILD TEST CASE AND SOLVE

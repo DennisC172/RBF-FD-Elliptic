@@ -16,6 +16,7 @@ import stencils
 import rbf_functions_quintic_septic_fixed as rbf
 import boundary
 import geometry
+from scipy.linalg import eigh
 
 def plot_stencil_centers(nodes, centers, p_i):
     nodes = np.asarray(nodes)
@@ -109,6 +110,10 @@ def local_weights_solve(context, i, eps0, fixed_eps=False):
     b = context.L_phi(diff_b, Ai, eps) # (num_nodes,)
 
     if context.augmentation:
+        H = Q2.T @ M @ Q2
+        A = Q2.T @ M.T @ M @ Q2
+        lambda_min = eigh(A, H, subset_by_index=[0, 0], eigvals_only=True)[0]
+
         Pmat = context.poly_basis(Ps)                       # (num_nodes, pdim)
         b_poly = context.L_poly(P[i], Ai)   # (pdim)
         pdim =  Pmat.shape[1]
@@ -121,12 +126,16 @@ def local_weights_solve(context, i, eps0, fixed_eps=False):
         b = Q2.T @ (b - M @ w_1)
         M = Q2.T @ M @ Q2
     else:
+        lambda_min = np.linalg.eigvalsh(M)[0]
         w_1 = np.zeros(num_nodes)
+
+    beta = np.sqrt(max(lambda_min, 0.0))
+    beta_inv = 1.0 / beta if beta > 0 else np.inf
 
     Q,R = np.linalg.qr(M)
     y = Q.T @ b
     z = np.linalg.solve(R, y)
-    return z if not context.augmentation else Q2 @ z + w_1, np.linalg.cond(M)
+    return (z, [np.linalg.cond(M),beta_inv]) if not context.augmentation else (Q2 @ z + w_1, [np.linalg.cond(M),beta_inv])
 
 ### Least Squares
 def local_weights_ls(context, i, eps0, fixed_eps=False, lam=1.0):
@@ -190,11 +199,12 @@ def local_weights_ls(context, i, eps0, fixed_eps=False, lam=1.0):
     # No remaining degrees of freedom
     # --------------------------------------------------
     if Q2.shape[1] == 0:
-        return w_1, np.nan
+        return w_1, [np.nan, np.nan]
 
     # --------------------------------------------------
     # RKHS residual regularization
     # --------------------------------------------------
+    beta = 0
     if lam > 0:
 
         gram_sign = context.rbf_gram_sign
@@ -222,6 +232,10 @@ def local_weights_ls(context, i, eps0, fixed_eps=False, lam=1.0):
             )
 
         keep = eigvals > tol
+        beta = np.nan
+        sv = np.linalg.svd((M @ V[:, keep]) / np.sqrt(eigvals[keep])[None, :], compute_uv=False)
+        beta = sv[-1] if np.all(keep) and M.shape[0] >= H.shape[0] else 0.0
+        beta_inv = 1.0 / beta if beta > 0 else np.inf
 
         g_hat = V.T @ g
         null_component = np.linalg.norm(g_hat[~keep])
@@ -253,7 +267,7 @@ def local_weights_ls(context, i, eps0, fixed_eps=False, lam=1.0):
 
     w = Q2 @ z + w_1 if context.augmentation else z
 
-    return w, np.linalg.cond(R)
+    return w, [np.linalg.cond(R), beta_inv]
     
 def local_grad_solve(context, i, eps0, fixed_eps=False, add_anisotropy=True):
     At = context.A[i].T
@@ -364,6 +378,7 @@ def local_grad_ls(context, i, eps0, fixed_eps=False, add_anisotropy=True, lam=1.
     # --------------------------------------------------
     # RKHS residual regularization on polynomial nullspace
     # --------------------------------------------------
+    beta = 0.0
     if lam > 0:
 
         gram_sign = context.rbf_gram_sign
@@ -385,7 +400,7 @@ def local_grad_ls(context, i, eps0, fixed_eps=False, add_anisotropy=True, lam=1.
 
         # Handle an empty polynomial nullspace.
         if H.shape[0] == 0:
-            return w_1, np.linalg.cond(Pmat)
+            return w_1, [np.linalg.cond(Pmat),0.0]
 
         # Symmetric eigendecomposition.
         eigvals, V = np.linalg.eigh(H)
@@ -406,6 +421,10 @@ def local_grad_ls(context, i, eps0, fixed_eps=False, add_anisotropy=True, lam=1.
             )
 
         keep = eigvals > tol
+        beta = np.nan
+        sv = np.linalg.svd((M @ V[:, keep]) / np.sqrt(eigvals[keep])[None, :], compute_uv=False)
+        beta = sv[-1] if np.all(keep) and M.shape[0] >= H.shape[0] else 0.0
+        beta_inv = 1.0 / beta if beta > 0 else np.inf
 
         # Check consistency of the linear term.
         g_hat = V.T @ g
@@ -461,16 +480,7 @@ def local_grad_ls(context, i, eps0, fixed_eps=False, add_anisotropy=True, lam=1.
 
     w = z_grad if not context.augmentation else Q2 @ z_grad + w_1
 
-    return w, np.linalg.cond(M)
-
-    # Solve the augmented least-squares problem using QR
-    Q, R = np.linalg.qr(M, mode="reduced")
-    y = Q.T @ b_2
-    z_grad = np.linalg.solve(R, y)
-
-    w = z_grad if not context.augmentation else Q2 @ z_grad + w_1
-
-    return w, np.linalg.cond(M)
+    return w, [np.linalg.cond(M), beta_inv]
 
 # .2 Assembles the global Weights.
 def global_weights(context, eps, fixed_eps=False, in_boundary=None, normal_vec=None):
@@ -537,12 +547,13 @@ def global_weights_sparse(context, eps, fixed_eps=False, in_boundary=None, norma
     ptr = 0
 
     cond_A = 0.0
+    beta_inv = 0.0
     idx_c = 0
     node_cond = ""
     
     for i,s in enumerate(S):
         node_type = in_boundary(P[i]) if in_boundary is not None else 'interior'
-        kA = 0.0
+        kA = [0.0,0.0]
 
         if node_type == 'dirichlet':
             rows[ptr] = i
@@ -551,7 +562,8 @@ def global_weights_sparse(context, eps, fixed_eps=False, in_boundary=None, norma
             ptr += 1
         elif node_type == 'neumann':
             if k is None:
-                w_grad, kA = local_grad_solve(context, i, eps, fixed_eps)                
+                w_grad, kA = local_grad_solve(context, i, eps, fixed_eps)     
+                kA = [kA,0]           
             else:
                 w_grad, kA = local_grad_ls(context, i, eps, fixed_eps)
 
@@ -574,17 +586,22 @@ def global_weights_sparse(context, eps, fixed_eps=False, in_boundary=None, norma
             cols[ptr:ptr+n] = s
             vals[ptr:ptr+n] = w
             ptr += n
+
+        c1,b1 = kA
         
-        if kA > cond_A:
+        if c1 > cond_A:
             idx_c = i
-            cond_A = kA
+            cond_A = c1
             node_cond = node_type
+
+        if b1 > beta_inv:
+            beta_inv = b1
             
     W = sp.coo_matrix((vals[:ptr], (rows[:ptr], cols[:ptr])),
                       shape=(num_nodes, num_nodes))
 
     print(f"Max conditioning: {cond_A: e} at {P[idx_c]} ({node_cond})")      
-    return W.tocsr()
+    return W.tocsr(), [cond_A, beta_inv]
 
 def global_grads(context, eps, fixed_eps=False):
     P = context.nodes
@@ -865,6 +882,7 @@ def rbf_fd_system(f, g_bound, btype, P, basis, shape, L, num_stencil_nodes,
 
     S = stencils.knn_list(P, num_stencil_nodes)
     C = None
+    cond=[]
     
     if num_centers_info is not None:
         C = num_centers_info
@@ -877,7 +895,7 @@ def rbf_fd_system(f, g_bound, btype, P, basis, shape, L, num_stencil_nodes,
     print('2) RBF and Boundary information Stored.')
     
     if sparse:
-        W = global_weights_sparse(context, eps, fixed_eps, in_boundary, normal_vec)
+        W, cond = global_weights_sparse(context, eps, fixed_eps, in_boundary, normal_vec)
     else:
         W = global_weights(context, eps, fixed_eps, in_boundary, normal_vec)
     print('3) Weight Matrix Generated.')
@@ -891,7 +909,8 @@ def rbf_fd_system(f, g_bound, btype, P, basis, shape, L, num_stencil_nodes,
         else:
             W, f_vec = anchor_system(W, f_vec, method=anchor_method)
     print('5) Pure neumann condition checked and updated.')
-    
+
+    context.set_cond(cond)
     context.set_W(W)
     context.set_rhs(f_vec)
     print('6) Context Finished.')
